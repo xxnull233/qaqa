@@ -1,0 +1,2912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JSON 解析</title>
+    <style>
+        :root {
+            color-scheme: light;
+            /* 浅色配色参考 devkitlab.com 文本对比页：暖白纸色背景 + 橙色品牌色 */
+            --bg: oklch(97.5% .005 85);
+            --panel: oklch(98.8% .004 85);
+            --panel-2: oklch(95.8% .008 85);
+            --border: oklch(88% .013 85);
+            --text: oklch(20.5% .004 80);
+            --muted: oklch(50% .01 85);
+            --accent: oklch(68.5% .13 38);
+            --hover: oklch(91.8% .013 85);
+            --tree-line: oklch(88% .013 85);
+            --placeholder: oklch(60% .01 85);
+            --gutter-bg: oklch(95.8% .008 85);
+            --sel: oklch(68.5% .13 38 / .22);
+            --danger-bg: oklch(96.5% .02 28);
+            --danger-border: oklch(85% .06 28);
+            --danger-text: oklch(50% .18 28);
+            --ok-bg: oklch(96.5% .022 125);
+            --ok-border: oklch(85% .05 125);
+            --ok-text: oklch(42% .07 125);
+            --warn-bg: oklch(96.5% .04 75);
+            --warn-border: oklch(85% .08 75);
+            --warn-text: oklch(50% .13 65);
+            --tok-key: oklch(50% .13 35);
+            --tok-str: oklch(42% .07 125);
+            --tok-num: oklch(50% .13 65);
+            --tok-bool: oklch(48% .085 245);
+            --tok-null: oklch(50% .16 25);
+            --tok-punct: oklch(55% .01 85);
+            --tok-idx: oklch(55% .01 85);
+            /* 文本对比 diff 颜色（取自参考页 CodeMirror mergeView 主题） */
+            --cmp-add-bg: rgba(55, 165, 90, .10);
+            --cmp-del-bg: rgba(255, 55, 48, .10);
+            --cmp-add-inline: #abf2bc;
+            --cmp-del-inline: #ffa2a2;
+            --cmp-add-text: #0f5132;
+            --cmp-del-text: #82071e;
+            --cmp-add-gutter: #2da44e;
+            --cmp-del-gutter: #cf222e;
+        }
+
+        :root[data-theme="dark"] {
+            color-scheme: dark;
+            --bg: #0b1220;
+            --panel: #111a2e;
+            --panel-2: #0d1526;
+            --border: #1f2b45;
+            --text: #e2e8f0;
+            --muted: #7b8aa5;
+            --accent: #38bdf8;
+            --hover: #17233c;
+            --tree-line: #22304d;
+            --placeholder: #4a5872;
+            --gutter-bg: #0a1120;
+            --sel: rgba(56, 189, 248, .30);
+            --danger-bg: #3b1219;
+            --danger-border: #7f1d1d;
+            --danger-text: #fca5a5;
+            --ok-bg: #0f2f1e;
+            --ok-border: #166534;
+            --ok-text: #86efac;
+            --warn-bg: #33270b;
+            --warn-border: #78521a;
+            --warn-text: #fcd34d;
+            --tok-key: #7dd3fc;
+            --tok-str: #86efac;
+            --tok-num: #fbbf24;
+            --tok-bool: #c4b5fd;
+            --tok-null: #f472b6;
+            --tok-punct: #64748b;
+            --tok-idx: #64748b;
+            --cmp-add-bg: rgba(46, 160, 67, .06);
+            --cmp-del-bg: rgba(248, 81, 73, .06);
+            --cmp-add-inline: #008236;
+            --cmp-del-inline: #67060c;
+            --cmp-add-text: #7ee787;
+            --cmp-del-text: #ffa198;
+            --cmp-add-gutter: #3fb950;
+            --cmp-del-gutter: #f85149;
+        }
+
+        * { box-sizing: border-box; }
+
+        [hidden] { display: none !important; }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+            font-size: 14px;
+        }
+
+        /* ---------- 标题栏 ---------- */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 4px 12px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .title {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: .5px;
+            line-height: 24px;
+        }
+
+        /* ---------- 顶栏工具切换 ---------- */
+        .topnav {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .topnav-item {
+            height: 24px;
+            padding: 0 10px;
+            font: inherit;
+            font-size: 13px;
+            color: var(--muted);
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background .15s, color .15s;
+        }
+
+        .topnav-item:hover { color: var(--text); background: var(--hover); }
+        .topnav-item.active {
+            color: var(--text);
+            background: var(--hover);
+            border-color: var(--border);
+            font-weight: 600;
+        }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .topbar-actions .btn-xs {
+            width: 26px;
+            padding: 0;
+            justify-content: center;
+        }
+
+        /* ---------- 按钮（参照 Bootstrap 3 按钮样式） ---------- */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 34px;
+            padding: 0 12px;
+            font: inherit;
+            font-size: 14px;
+            line-height: 1;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            white-space: nowrap;
+            user-select: none;
+            transition: background .15s, border-color .15s, box-shadow .15s;
+        }
+
+        .btn svg { flex: 0 0 auto; }
+
+        .btn:active {
+            outline: 0;
+            box-shadow: inset 0 3px 5px rgba(0, 0, 0, .125);
+        }
+
+        .btn-default {
+            color: #333;
+            background: #fff;
+            border-color: #ccc;
+        }
+        .btn-default:hover { background: #e6e6e6; border-color: #adadad; }
+        .btn-default:active { background: #d4d4d4; border-color: #8c8c8c; }
+
+        .btn-success {
+            color: #fff;
+            background: #5cb85c;
+            border-color: #4cae4c;
+        }
+        .btn-success:hover { background: #449d44; border-color: #398439; }
+        .btn-success:active { background: #398439; border-color: #2d672d; }
+
+        .btn-warning {
+            color: #fff;
+            background: #f0ad4e;
+            border-color: #eea236;
+        }
+        .btn-warning:hover { background: #ec971f; border-color: #d58512; }
+        .btn-warning:active { background: #d58512; border-color: #985f0d; }
+
+        .btn-xs {
+            height: 24px;
+            padding: 0 6px;
+            font-size: 12px;
+            gap: 4px;
+            border-radius: 3px;
+        }
+
+        .btn-xs svg { width: 12px; height: 12px; }
+
+        .btn-warning.active {
+            background: #d58512;
+            border-color: #985f0d;
+            box-shadow: inset 0 3px 5px rgba(0, 0, 0, .125);
+        }
+
+        .btn-default.active {
+            background: #e6e6e6;
+            border-color: #adadad;
+            box-shadow: inset 0 3px 5px rgba(0, 0, 0, .125);
+        }
+
+        select {
+            font: inherit;
+            height: 24px;
+            font-size: 12px;
+            color: var(--text);
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 3px;
+            padding: 0 6px;
+            cursor: pointer;
+        }
+
+        select:hover { border-color: var(--accent); }
+
+        /* ---------- 左右分栏 ---------- */
+        /* 初始左右平分；--ratio 可在拖动时改写 */
+        .split {
+            --ratio: 0.5;
+            --gap: 8px;
+            flex: 1;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: calc((100% - var(--gap)) * var(--ratio)) var(--gap) 1fr;
+            padding: 10px 12px;
+            gap: 0;
+        }
+
+        .pane {
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .pane-head {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px 6px;
+            min-height: 34px;
+            padding: 4px 10px;
+            background: var(--panel-2);
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+            color: var(--muted);
+            user-select: none;
+        }
+
+        .pane-head .label {
+            color: var(--text);
+            font-weight: 600;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .head-group {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .hint {
+            margin-left: auto;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .output {
+            flex: 1;
+            min-height: 0;
+            margin: 0;
+            padding: 10px;
+            border: 0;
+            outline: none;
+            background: transparent;
+            color: var(--text);
+            font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            tab-size: 4;
+            overflow: auto;
+            white-space: pre;
+        }
+
+        /* ---------- 输入编辑器：行号 + 语法高亮层 + 透明文字 textarea ---------- */
+        .editor {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .gutter {
+            flex: 0 0 auto;
+            min-width: 56px;
+            padding: 10px 4px 10px 6px;
+            background: var(--gutter-bg);
+            border-right: 1px solid var(--border);
+            color: var(--muted);
+            font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+            font-size: 12px;
+            line-height: 20.8px;          /* 与编辑器 13px × 1.6 行高一致 */
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .grow-row {
+            display: flex;
+            align-items: center;
+            height: 20.8px;
+            white-space: nowrap;
+        }
+
+        .grow-row .ln {
+            flex: 1;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fold-ico {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 20.8px;
+            color: var(--muted);
+        }
+
+        .fold-ico svg {
+            display: block;
+            transition: transform .12s;
+        }
+
+        .fold-ico.fold-btn { cursor: pointer; }
+        .fold-ico.fold-btn:hover { color: var(--accent); }
+        .fold-ico.is-collapsed svg { transform: rotate(-90deg); }
+
+        .editor-code {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .input-highlight, .cmp-highlight, #input, .cmp-textarea {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 10px;
+            border: 0;
+            outline: none;
+            font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            tab-size: 4;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .input-highlight, .cmp-highlight {
+            background: transparent;
+            color: var(--text);
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        /* 每个逻辑行一个块，软换行的续行由内部自动折行 */
+        .input-highlight .hl-line, .cmp-highlight .hl-line {
+            min-height: 1.6em;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+        }
+
+        .input-highlight .hl-line.hl-error {
+            background: var(--danger-bg);
+            box-shadow: inset 2px 0 0 var(--danger-text);
+        }
+
+        #input, .cmp-textarea {
+            resize: none;
+            background: transparent;
+            color: transparent;
+            caret-color: var(--text);
+        }
+
+        #input::placeholder, .cmp-textarea::placeholder { color: var(--placeholder); }
+        #input::selection, .cmp-textarea::selection { background: var(--sel); }
+
+        /* ---------- 树形视图 ---------- */
+        .tree {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            padding: 10px 4px;
+            font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .tline {
+            padding: 0 6px;
+            border-radius: 4px;
+            white-space: pre;
+        }
+
+        .tline.branch { cursor: pointer; }
+        .tline.branch:hover { background: var(--hover); }
+
+        .tarrow {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 22.1px;              /* 与 .tline 行高一致（13px × 1.7） */
+            vertical-align: top;
+            color: var(--muted);
+        }
+
+        .tarrow svg {
+            display: block;
+            transition: transform .12s;
+        }
+
+        .tnode.collapsed > .tline .tarrow svg { transform: rotate(-90deg); }
+
+        .tchildren {
+            margin-left: 12px;
+            padding-left: 10px;
+            border-left: 1px dashed var(--tree-line);
+        }
+
+        .tnode.collapsed > .tchildren,
+        .tnode.collapsed > .tclose { display: none; }
+
+        .tsummary { display: none; color: var(--muted); }
+        .tnode.collapsed > .tline .tsummary { display: inline; }
+        .tnode.collapsed > .tline .topen { display: none; }
+
+        /* 语法高亮（输入编辑器 + 代码视图 + 树形视图共用） */
+        .input-highlight .k, .output .k, .tree .k { color: var(--tok-key); }   /* key */
+        .input-highlight .s, .output .s, .tree .s { color: var(--tok-str); }   /* string */
+        .input-highlight .d, .output .d, .tree .d { color: var(--tok-num); }   /* number */
+        .input-highlight .b, .output .b, .tree .b { color: var(--tok-bool); }  /* boolean */
+        .input-highlight .n, .output .n, .tree .n { color: var(--tok-null); }  /* null */
+        .input-highlight .p, .output .p, .tree .p { color: var(--tok-punct); } /* punctuation */
+        .tree .tidx { color: var(--tok-idx); }                                 /* 数组下标 */
+
+        .error, .notice {
+            margin: 8px 10px 0;
+            padding: 8px 10px;
+            border-radius: 4px;
+            font-family: "Cascadia Code", "Consolas", monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .error {
+            background: var(--danger-bg);
+            border: 1px solid var(--danger-border);
+            color: var(--danger-text);
+        }
+
+        .notice.ok {
+            background: var(--ok-bg);
+            border: 1px solid var(--ok-border);
+            color: var(--ok-text);
+        }
+
+        .notice.warn {
+            background: var(--warn-bg);
+            border: 1px solid var(--warn-border);
+            color: var(--warn-text);
+        }
+
+        /* ---------- 中间分隔条（可拖动调整左右宽度） ---------- */
+        .divider {
+            position: relative;
+            cursor: col-resize;
+            user-select: none;
+        }
+
+        .divider::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 4px;
+            height: 36px;
+            transform: translate(-50%, -50%);
+            border-radius: 2px;
+            background: var(--border);
+            transition: background .15s;
+        }
+
+        .divider:hover::after { background: var(--accent); }
+
+        body.dragging { cursor: col-resize; user-select: none; }
+        body.dragging #input, body.dragging .output, body.dragging .tree { pointer-events: none; }
+
+        /* ---------- 文本对比 ---------- */
+        .cmp-view {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px 12px;
+        }
+
+        .cmp-summary {
+            font-size: 12px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .cmp-panes {
+            flex: 1;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: 1fr 8px 1fr;
+        }
+
+        .cmp-gutter { min-width: 46px; }
+        .cmp-gutter .grow-row .ln { padding-right: 6px; }
+        .cmp-gutter .grow-row.is-add .ln { color: var(--cmp-add-gutter); }
+        .cmp-gutter .grow-row.is-del .ln { color: var(--cmp-del-gutter); }
+
+        .cmp-line.is-add { background: var(--cmp-add-bg); color: var(--cmp-add-text); }
+        .cmp-line.is-del { background: var(--cmp-del-bg); color: var(--cmp-del-text); }
+        .cmp-line.is-fold { background: var(--hover); color: var(--muted); }
+        .cmp-line.is-current { box-shadow: inset 2px 0 0 var(--accent); }
+        .cmp-gutter .grow-row.is-fold .ln { color: var(--muted); }
+        .cmp-gutter .grow-row.is-current .ln { color: var(--accent); font-weight: 600; }
+        .cmp-inline-add { background: var(--cmp-add-inline); border-radius: 2px; }
+        .cmp-inline-del { background: var(--cmp-del-inline); border-radius: 2px; }
+
+        /* ---------- 全局提示 / 拖拽导入 / 键盘焦点 ---------- */
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: 20px;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            background: var(--panel);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+            font-size: 13px;
+        }
+
+        .drop-mask {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: color-mix(in oklab, var(--bg) 78%, transparent);
+            border: 2px dashed var(--accent);
+            color: var(--text);
+            font-size: 16px;
+            font-weight: 600;
+            pointer-events: none;
+        }
+
+        .btn:focus-visible,
+        .topnav-item:focus-visible,
+        select:focus-visible,
+        .tline.branch:focus-visible,
+        .fold-btn:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 1px;
+        }
+
+        @media (max-width: 1100px) {
+            .pane-head { gap: 4px; }
+            .head-group { gap: 3px; }
+            .pane-head .btn-xs { padding: 0 4px; }
+        }
+
+        @media (max-width: 760px) {
+            .split {
+                grid-template-columns: 1fr;
+                grid-template-rows: 1fr 1fr;
+                gap: 10px;
+            }
+            .divider { display: none; }
+            .cmp-panes {
+                grid-template-columns: 1fr;
+                grid-template-rows: 1fr 1fr;
+                gap: 8px;
+            }
+            .cmp-panes .cmp-gap { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="topbar">
+    <nav class="topnav" aria-label="工具切换">
+        <button type="button" class="topnav-item active" id="navJson">JSON解析</button>
+        <button type="button" class="topnav-item" id="navCompare">文本对比</button>
+        <button type="button" class="topnav-item" id="navB64" title="BASE64 编码 / 解码">BASE64</button>
+    </nav>
+    <div class="topbar-actions">
+        <button id="btnTheme" class="btn btn-default btn-xs" title="切换为暗色背景" aria-label="切换明暗主题">
+            <svg id="iconMoon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277.527 0 1.04-.055 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278z"/></svg>
+            <svg id="iconSun" hidden viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0zm0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13zm8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5zM3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8zm10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0zm-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0zm9.193 2.121a.5.5 0 0 1-.707 0l-1.414-1.414a.5.5 0 0 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707zm-9.193-9.193a.5.5 0 0 1-.707 0L2.343 3.05a.5.5 0 1 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707z"/></svg>
+        </button>
+        <button id="btnFullscreen" class="btn btn-default btn-xs" title="全屏" aria-label="全屏">
+            <svg id="iconMaximize" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <svg id="iconMinimize" hidden viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+    </div>
+</header>
+
+<main class="split" id="split">
+    <section class="pane">
+        <div class="pane-head">
+            <span class="label">输入</span>
+            <span class="head-group">
+        <button id="btnFormat" class="btn btn-success btn-xs" title="格式化左侧 JSON（Ctrl+Enter）">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M15 1 1 6.7l4.6 1.8L14 3.2 7.6 9.5 9.3 15z"/></svg>
+          格式化
+        </button>
+        <button id="btnCompact" class="btn btn-default btn-xs" title="压缩左侧 JSON 为一行">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 2h8v12H6v-1.5h6.5v-9H6z"/><path d="M1 7.25h7.3L6.1 5.05l1.05-1.05L11 7.8l-3.85 3.8-1.05-1.1 2.2-2.25H1z"/></svg>
+          压缩
+        </button>
+        <button id="btnValidate" class="btn btn-warning btn-xs" title="校验 JSON 是否合法">验证</button>
+        <select id="indent" title="缩进方式">
+          <option value="2" selected>缩进 2 空格</option>
+          <option value="4">缩进 4 空格</option>
+          <option value="tab">缩进 Tab</option>
+        </select>
+        <button id="btnClear" class="btn btn-default btn-xs" title="清空输入">清空</button>
+      </span>
+            <span class="hint" id="inputInfo"></span>
+        </div>
+        <div class="editor">
+            <div class="gutter" id="gutter" aria-hidden="true"></div>
+            <div class="editor-code">
+                <pre class="input-highlight" id="inputHighlight" aria-hidden="true"></pre>
+                <textarea id="input" spellcheck="false" autocomplete="off"
+                          placeholder="在这里粘贴或输入 JSON..."></textarea>
+            </div>
+        </div>
+    </section>
+
+    <div class="divider" id="divider" title="拖动调整宽度，双击恢复平分"></div>
+
+    <section class="pane">
+        <div class="pane-head">
+            <span class="label">输出</span>
+            <span class="head-group">
+        <button id="btnXml" class="btn btn-warning btn-xs" title="JSON 转 XML">转 XML</button>
+        <button id="btnCsv" class="btn btn-warning btn-xs" title="JSON 转 CSV">转 CSV</button>
+        <button id="btnYaml" class="btn btn-warning btn-xs" title="JSON 转 YAML">转 YAML</button>
+        <button id="btnCopy" class="btn btn-default btn-xs" title="复制右侧内容">复制结果</button>
+      </span>
+            <span class="head-group" id="treeActions">
+        <button class="btn btn-default btn-xs" id="btnToggleTree" title="展开全部节点">展开</button>
+      </span>
+            <span class="hint" id="outputInfo"></span>
+        </div>
+        <div class="error" id="error" hidden></div>
+        <div class="notice" id="notice" hidden></div>
+        <pre class="output" id="output" hidden></pre>
+        <div class="tree" id="tree"></div>
+    </section>
+</main>
+
+<main class="cmp-view" id="cmpView" hidden>
+    <div class="cmp-panes">
+        <section class="pane">
+            <div class="pane-head">
+                <span class="label">原始文本</span>
+                <span class="head-group">
+          <button id="cmpPrev" class="btn btn-default btn-xs" title="上一处差异">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>
+            上一处
+          </button>
+          <button id="cmpNext" class="btn btn-default btn-xs" title="下一处差异（Ctrl+Enter）">
+            下一处
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+          </button>
+          <button id="cmpSwap" class="btn btn-default btn-xs" title="互换左右文本">互换</button>
+          <button id="cmpClear" class="btn btn-default btn-xs" title="清空两侧文本">清空</button>
+          <button id="cmpFold" class="btn btn-default btn-xs" title="折叠连续未改动的内容">折叠未改动</button>
+        </span>
+                <span class="hint" id="srcInfo"></span>
+            </div>
+            <div class="editor">
+                <div class="gutter cmp-gutter" id="srcGutter" aria-hidden="true"></div>
+                <div class="editor-code">
+                    <pre class="cmp-highlight" id="srcHighlight" aria-hidden="true"></pre>
+                    <textarea class="cmp-textarea" id="srcText" spellcheck="false" autocomplete="off"
+                              placeholder="在这里粘贴原始版本或较早版本……"></textarea>
+                </div>
+            </div>
+        </section>
+        <div class="cmp-gap"></div>
+        <section class="pane">
+            <div class="pane-head">
+                <span class="label">修改后文本</span>
+                <span class="head-group">
+          <button id="cmpIgnoreSpace" class="btn btn-default btn-xs" title="比较时忽略空白差异">忽略空白</button>
+          <button id="cmpIgnoreCase" class="btn btn-default btn-xs" title="比较时忽略大小写">忽略大小写</button>
+        </span>
+                <span class="cmp-summary" id="cmpSummary"></span>
+                <span class="hint" id="dstInfo"></span>
+            </div>
+            <div class="editor">
+                <div class="gutter cmp-gutter" id="dstGutter" aria-hidden="true"></div>
+                <div class="editor-code">
+                    <pre class="cmp-highlight" id="dstHighlight" aria-hidden="true"></pre>
+                    <textarea class="cmp-textarea" id="dstText" spellcheck="false" autocomplete="off"
+                              placeholder="在这里粘贴修改后版本或较新版本……"></textarea>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+
+<main class="cmp-view" id="b64View" hidden>
+    <div class="cmp-panes">
+        <section class="pane">
+            <div class="pane-head">
+                <span class="label">输入</span>
+                <span class="head-group">
+          <button id="b64Encode" class="btn btn-success btn-xs" title="将左侧文本编码为 Base64（Ctrl+Enter）">编码</button>
+          <button id="b64Decode" class="btn btn-warning btn-xs" title="将左侧 Base64 解码为文本">解码</button>
+          <button id="b64Swap" class="btn btn-default btn-xs" title="互换两侧内容">互换</button>
+          <button id="b64Clear" class="btn btn-default btn-xs" title="清空两侧内容">清空</button>
+        </span>
+                <span class="hint" id="b64LeftInfo"></span>
+            </div>
+            <div class="editor">
+                <div class="gutter cmp-gutter" id="b64LeftGutter" aria-hidden="true"></div>
+                <div class="editor-code">
+                    <pre class="cmp-highlight" id="b64LeftHighlight" aria-hidden="true"></pre>
+                    <textarea class="cmp-textarea" id="b64Left" spellcheck="false" autocomplete="off"
+                              placeholder="在这里输入文本或 Base64……"></textarea>
+                </div>
+            </div>
+        </section>
+        <div class="cmp-gap"></div>
+        <section class="pane">
+            <div class="pane-head">
+                <span class="label">输出</span>
+                <span class="head-group">
+          <button id="b64Copy" class="btn btn-default btn-xs" title="复制右侧内容">复制结果</button>
+        </span>
+                <span class="hint" id="b64RightInfo"></span>
+            </div>
+            <div class="error" id="b64Error" hidden></div>
+            <div class="editor">
+                <div class="gutter cmp-gutter" id="b64RightGutter" aria-hidden="true"></div>
+                <div class="editor-code">
+                    <pre class="cmp-highlight" id="b64RightHighlight" aria-hidden="true"></pre>
+                    <textarea class="cmp-textarea" id="b64Right" spellcheck="false" autocomplete="off"
+                              placeholder="编码 / 解码结果会显示在这里……"></textarea>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+
+<div class="drop-mask" id="dropMask" hidden><span>松开鼠标导入文本文件</span></div>
+<div class="toast" id="toast" hidden>
+    <span id="toastMsg"></span>
+    <button id="toastUndo" class="btn btn-default btn-xs" hidden>撤销</button>
+</div>
+
+<script>
+    (function () {
+        'use strict';
+
+        var input = document.getElementById('input');
+        var gutter = document.getElementById('gutter');
+        var inputHighlight = document.getElementById('inputHighlight');
+        var output = document.getElementById('output');
+        var treeRoot = document.getElementById('tree');
+        var errorBox = document.getElementById('error');
+        var noticeBox = document.getElementById('notice');
+        var inputInfo = document.getElementById('inputInfo');
+        var outputInfo = document.getElementById('outputInfo');
+        var indentSel = document.getElementById('indent');
+        var btnFormat = document.getElementById('btnFormat');
+        var btnCompact = document.getElementById('btnCompact');
+        var btnValidate = document.getElementById('btnValidate');
+        var btnXml = document.getElementById('btnXml');
+        var btnCsv = document.getElementById('btnCsv');
+        var btnYaml = document.getElementById('btnYaml');
+        var btnCopy = document.getElementById('btnCopy');
+        var btnClear = document.getElementById('btnClear');
+        var btnToggleTree = document.getElementById('btnToggleTree');
+        var treeActions = document.getElementById('treeActions');
+        var split = document.getElementById('split');
+        var divider = document.getElementById('divider');
+        var btnTheme = document.getElementById('btnTheme');
+        var iconSun = document.getElementById('iconSun');
+        var iconMoon = document.getElementById('iconMoon');
+        var btnFullscreen = document.getElementById('btnFullscreen');
+        var iconMaximize = document.getElementById('iconMaximize');
+        var iconMinimize = document.getElementById('iconMinimize');
+        var navJson = document.getElementById('navJson');
+        var navCompare = document.getElementById('navCompare');
+        var cmpView = document.getElementById('cmpView');
+        var srcText = document.getElementById('srcText');
+        var dstText = document.getElementById('dstText');
+        var srcHighlight = document.getElementById('srcHighlight');
+        var dstHighlight = document.getElementById('dstHighlight');
+        var srcGutter = document.getElementById('srcGutter');
+        var dstGutter = document.getElementById('dstGutter');
+        var srcInfo = document.getElementById('srcInfo');
+        var dstInfo = document.getElementById('dstInfo');
+        var cmpSummary = document.getElementById('cmpSummary');
+        var cmpPrev = document.getElementById('cmpPrev');
+        var cmpNext = document.getElementById('cmpNext');
+        var cmpSwap = document.getElementById('cmpSwap');
+        var cmpClear = document.getElementById('cmpClear');
+        var cmpFold = document.getElementById('cmpFold');
+        var btnIgnoreSpace = document.getElementById('cmpIgnoreSpace');
+        var btnIgnoreCase = document.getElementById('cmpIgnoreCase');
+        var toast = document.getElementById('toast');
+        var toastMsg = document.getElementById('toastMsg');
+        var toastUndo = document.getElementById('toastUndo');
+        var dropMask = document.getElementById('dropMask');
+        var navB64 = document.getElementById('navB64');
+        var b64View = document.getElementById('b64View');
+        var b64Left = document.getElementById('b64Left');
+        var b64Right = document.getElementById('b64Right');
+        var b64LeftHighlight = document.getElementById('b64LeftHighlight');
+        var b64RightHighlight = document.getElementById('b64RightHighlight');
+        var b64LeftGutter = document.getElementById('b64LeftGutter');
+        var b64RightGutter = document.getElementById('b64RightGutter');
+        var b64LeftInfo = document.getElementById('b64LeftInfo');
+        var b64RightInfo = document.getElementById('b64RightInfo');
+        var b64Error = document.getElementById('b64Error');
+        var b64Encode = document.getElementById('b64Encode');
+        var b64Decode = document.getElementById('b64Decode');
+        var b64Swap = document.getElementById('b64Swap');
+        var b64Clear = document.getElementById('b64Clear');
+        var b64Copy = document.getElementById('b64Copy');
+
+        var THEME_KEY = 'json-formatter-theme';
+
+        // 统一的折叠/展开箭头（SVG，避免字符 glyph 在不同字体下偏移）
+        var CHEVRON_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+        // 输出默认树形视图；convertType 非空时展示对应格式的转换结果
+        var convertType = null;
+        var lastOutput = '';
+        var errorLine = -1;
+        var debounceTimer = null;
+        var noticeTimer = null;
+
+        // ---------- 基础工具 ----------
+        function escapeHtml(s) {
+            return s
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function isPlainObject(v) {
+            return v !== null && typeof v === 'object' && !Array.isArray(v);
+        }
+
+        function currentIndent() {
+            return indentSel.value === 'tab' ? '\t' : parseInt(indentSel.value, 10);
+        }
+
+        function stats(text) {
+            if (!text) return '';
+            return text.split('\n').length + ' 行 · ' + text.length + ' 字符';
+        }
+
+        function describeRoot(value) {
+            if (Array.isArray(value)) return '数组 · ' + value.length + ' 项';
+            if (isPlainObject(value)) return '对象 · ' + Object.keys(value).length + ' 个键';
+            return typeof value === 'string' ? '字符串' : typeof value;
+        }
+
+        // ---------- 代码视图高亮 ----------
+        function highlight(text) {
+            var re = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*")(\s*:)?|\b(?:true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+            var out = '';
+            var last = 0;
+            var m;
+            while ((m = re.exec(text)) !== null) {
+                out += escapeHtml(text.slice(last, m.index));
+                var tok = m[0];
+                if (m[1] !== undefined) {
+                    if (m[2]) {
+                        out += '<span class="k">' + escapeHtml(m[1]) + '</span><span class="p">' + escapeHtml(m[2]) + '</span>';
+                    } else {
+                        out += '<span class="s">' + escapeHtml(m[1]) + '</span>';
+                    }
+                } else if (tok === 'true' || tok === 'false') {
+                    out += '<span class="b">' + tok + '</span>';
+                } else if (tok === 'null') {
+                    out += '<span class="n">' + tok + '</span>';
+                } else {
+                    out += '<span class="d">' + tok + '</span>';
+                }
+                last = m.index + tok.length;
+            }
+            out += escapeHtml(text.slice(last));
+            return out;
+        }
+
+        // ---------- 提示条 ----------
+        function setError(msg) {
+            if (!msg) {
+                errorBox.hidden = true;
+                errorBox.textContent = '';
+                return;
+            }
+            errorBox.hidden = false;
+            errorBox.textContent = '解析失败：' + msg;
+        }
+
+        function showNotice(msg, kind) {
+            clearTimeout(noticeTimer);
+            noticeBox.className = 'notice ' + (kind || 'warn');
+            noticeBox.textContent = msg;
+            noticeBox.hidden = false;
+            noticeTimer = setTimeout(function () {
+                noticeBox.hidden = true;
+            }, 2500);
+        }
+
+        function describeError(err, raw) {
+            var msg = (err && err.message) ? err.message : String(err);
+            var posMatch = msg.match(/position (\d+)/);
+            if (posMatch && !/line \d+ column \d+/.test(msg)) {
+                var pos = Math.min(parseInt(posMatch[1], 10), raw.length);
+                var before = raw.slice(0, pos);
+                var lines = before.split('\n');
+                msg += '（第 ' + lines.length + ' 行，第 ' + (lines[lines.length - 1].length + 1) + ' 列）';
+            }
+            return msg;
+        }
+
+        // 轻量 JSON 语法扫描：在 V8 报错不带 position/line 时定位第一个出错字符的位置
+        function findJsonErrorPos(text) {
+            var i = 0;
+            var n = text.length;
+            function fail() { throw { pos: i }; }
+            function skipWs() {
+                while (i < n) {
+                    var c = text[i];
+                    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') i++;
+                    else break;
+                }
+            }
+            function parseString() {
+                i++;
+                while (i < n) {
+                    var c = text[i];
+                    if (c === '"') { i++; return; }
+                    if (c === '\\') { i += 2; continue; }
+                    if (c === '\n' || c === '\r') fail();
+                    i++;
+                }
+                fail();
+            }
+            function parseValue() {
+                skipWs();
+                if (i >= n) fail();
+                var c = text[i];
+                if (c === '{') {
+                    i++;
+                    skipWs();
+                    if (text[i] === '}') { i++; return; }
+                    while (true) {
+                        skipWs();
+                        if (text[i] !== '"') fail();
+                        parseString();
+                        skipWs();
+                        if (text[i] !== ':') fail();
+                        i++;
+                        parseValue();
+                        skipWs();
+                        if (text[i] === ',') { i++; continue; }
+                        if (text[i] === '}') { i++; return; }
+                        fail();
+                    }
+                }
+                if (c === '[') {
+                    i++;
+                    skipWs();
+                    if (text[i] === ']') { i++; return; }
+                    while (true) {
+                        parseValue();
+                        skipWs();
+                        if (text[i] === ',') { i++; continue; }
+                        if (text[i] === ']') { i++; return; }
+                        fail();
+                    }
+                }
+                if (c === '"') { parseString(); return; }
+                if (text.slice(i, i + 4) === 'true') { i += 4; return; }
+                if (text.slice(i, i + 5) === 'false') { i += 5; return; }
+                if (text.slice(i, i + 4) === 'null') { i += 4; return; }
+                if (c === '-' || (c >= '0' && c <= '9')) {
+                    var m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(i));
+                    if (!m) fail();
+                    i += m[0].length;
+                    return;
+                }
+                fail();
+            }
+            try {
+                parseValue();
+                skipWs();
+                return i < n ? i : -1;
+            } catch (e) {
+                return (e && typeof e.pos === 'number') ? e.pos : -1;
+            }
+        }
+
+        // 从解析错误中提取出错行（0 基）
+        function errorLineOf(err, raw) {
+            var msg = (err && err.message) ? err.message : String(err);
+            var lc = msg.match(/line (\d+)/);
+            if (lc) return parseInt(lc[1], 10) - 1;
+            var pm = msg.match(/position (\d+)/);
+            var pos;
+            if (pm) {
+                pos = Math.min(parseInt(pm[1], 10), raw.length);
+            } else {
+                pos = findJsonErrorPos(raw);
+                if (pos < 0) return -1;
+            }
+            return raw.slice(0, pos).split('\n').length - 1;
+        }
+
+        // ---------- 树形视图 ----------
+        function valueSpan(v) {
+            var span = document.createElement('span');
+            if (v === null) {
+                span.className = 'n';
+                span.textContent = 'null';
+            } else if (typeof v === 'string') {
+                span.className = 's';
+                span.textContent = JSON.stringify(v);
+            } else if (typeof v === 'number') {
+                span.className = 'd';
+                span.textContent = String(v);
+            } else if (typeof v === 'boolean') {
+                span.className = 'b';
+                span.textContent = String(v);
+            } else {
+                span.textContent = String(v);
+            }
+            return span;
+        }
+
+        function appendKey(line, key) {
+            if (typeof key === 'number') {
+                var idx = document.createElement('span');
+                idx.className = 'tidx';
+                idx.textContent = key + ': ';
+                line.appendChild(idx);
+            } else {
+                var k = document.createElement('span');
+                k.className = 'k';
+                k.textContent = JSON.stringify(key);
+                line.appendChild(k);
+                var sep = document.createElement('span');
+                sep.className = 'p';
+                sep.textContent = ': ';
+                line.appendChild(sep);
+            }
+        }
+
+        // 返回一个节点 DOM：叶子为单个 .tline，容器为 .tnode（含折叠线/子节点/闭合行）
+        function buildNode(value, key) {
+            var isArr = Array.isArray(value);
+            var isObj = isPlainObject(value);
+
+            if (!isArr && !isObj) {
+                var leaf = document.createElement('div');
+                leaf.className = 'tline leaf';
+                if (key !== null && key !== undefined) appendKey(leaf, key);
+                leaf.appendChild(valueSpan(value));
+                return leaf;
+            }
+
+            var keys = isArr ? value.map(function (_, i) { return i; }) : Object.keys(value);
+
+            if (keys.length === 0) {
+                var empty = document.createElement('div');
+                empty.className = 'tline leaf';
+                if (key !== null && key !== undefined) appendKey(empty, key);
+                var es = document.createElement('span');
+                es.className = 'p';
+                es.textContent = isArr ? '[]' : '{}';
+                empty.appendChild(es);
+                return empty;
+            }
+
+            var open = isArr ? '[' : '{';
+            var close = isArr ? ']' : '}';
+
+            var node = document.createElement('div');
+            node.className = 'tnode';
+
+            var line = document.createElement('div');
+            line.className = 'tline branch';
+            var arrow = document.createElement('span');
+            arrow.className = 'tarrow';
+            arrow.innerHTML = CHEVRON_SVG;
+            line.appendChild(arrow);
+            if (key !== null && key !== undefined) appendKey(line, key);
+            var bracket = document.createElement('span');
+            bracket.className = 'p topen';
+            bracket.textContent = open;
+            line.appendChild(bracket);
+            var summary = document.createElement('span');
+            summary.className = 'tsummary';
+            summary.textContent = open + '…' + close + ' · ' + keys.length + (isArr ? ' 项' : ' 个键');
+            line.appendChild(summary);
+            node.appendChild(line);
+
+            var children = document.createElement('div');
+            children.className = 'tchildren';
+            keys.forEach(function (k) {
+                children.appendChild(buildNode(value[k], k));
+            });
+            node.appendChild(children);
+
+            var closeLine = document.createElement('div');
+            closeLine.className = 'tline tclose';
+            var cb = document.createElement('span');
+            cb.className = 'p';
+            cb.textContent = close;
+            closeLine.appendChild(cb);
+            node.appendChild(closeLine);
+
+            line.tabIndex = 0;
+            line.setAttribute('role', 'button');
+            line.setAttribute('aria-expanded', 'true');
+
+            function toggleNode() {
+                node.classList.toggle('collapsed');
+                line.setAttribute('aria-expanded', !node.classList.contains('collapsed'));
+                updateToggleLabel();
+            }
+
+            line.addEventListener('click', toggleNode);
+            line.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleNode();
+                }
+            });
+
+            return node;
+        }
+
+        // ---------- 格式转换 ----------
+        function toXml(value) {
+            function esc(s) {
+                return String(s)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&apos;');
+            }
+            function tagName(name) {
+                var t = String(name).replace(/[^A-Za-z0-9_.\-]/g, '_');
+                if (!/^[A-Za-z_]/.test(t)) t = '_' + t;
+                return t;
+            }
+            function element(name, v, indent) {
+                var pad = new Array(indent + 1).join('  ');
+                if (v === null || typeof v !== 'object') {
+                    return pad + '<' + name + '>' + esc(v) + '</' + name + '>';
+                }
+                var keys = Array.isArray(v) ? v.map(function () { return 'item'; }) : Object.keys(v);
+                if (keys.length === 0) return pad + '<' + name + '/>';
+                var lines = [pad + '<' + name + '>'];
+                if (Array.isArray(v)) {
+                    v.forEach(function (item) {
+                        element('item', item, indent + 1).split('\n').forEach(function (l) { lines.push(l); });
+                    });
+                } else {
+                    Object.keys(v).forEach(function (k) {
+                        element(tagName(k), v[k], indent + 1).split('\n').forEach(function (l) { lines.push(l); });
+                    });
+                }
+                lines.push(pad + '</' + name + '>');
+                return lines.join('\n');
+            }
+
+            var rootName = 'root';
+            var body = value;
+            if (isPlainObject(value)) {
+                var topKeys = Object.keys(value);
+                if (topKeys.length === 1) {
+                    rootName = tagName(topKeys[0]);
+                    body = value[topKeys[0]];
+                }
+            }
+            return '<?xml version="1.0" encoding="UTF-8"?>\n' + element(rootName, body, 0);
+        }
+
+        function toCsv(value) {
+            function cell(v) {
+                if (v === null || v === undefined) return '';
+                if (typeof v === 'object') return JSON.stringify(v);
+                return String(v);
+            }
+            function quote(s) {
+                s = String(s);
+                return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+            }
+
+            var rows = Array.isArray(value) ? value : [value];
+            if (rows.length === 0) return '';
+
+            var allObjects = rows.every(isPlainObject);
+            var lines = [];
+
+            if (allObjects) {
+                var cols = [];
+                rows.forEach(function (r) {
+                    Object.keys(r).forEach(function (k) {
+                        if (cols.indexOf(k) === -1) cols.push(k);
+                    });
+                });
+                if (cols.length === 0) return '';
+                lines.push(cols.map(quote).join(','));
+                rows.forEach(function (r) {
+                    lines.push(cols.map(function (c) {
+                        return quote(cell(Object.prototype.hasOwnProperty.call(r, c) ? r[c] : null));
+                    }).join(','));
+                });
+            } else {
+                lines.push('value');
+                rows.forEach(function (r) {
+                    lines.push(quote(cell(r)));
+                });
+            }
+            return lines.join('\n');
+        }
+
+        function toYaml(value) {
+            function isContainer(v) {
+                return v !== null && typeof v === 'object';
+            }
+            function isEmpty(v) {
+                return Array.isArray(v) ? v.length === 0 : Object.keys(v).length === 0;
+            }
+            function scalar(v) {
+                if (v === null) return 'null';
+                if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+                var s = String(v);
+                var plainOk = /^[A-Za-z0-9_\u4e00-\u9fff][A-Za-z0-9_\-.\/\u4e00-\u9fff ]*$/.test(s)
+                    && !/^(true|false|null|yes|no|on|off|~)$/i.test(s)
+                    && !/^[-+]?(\d|\.\d)/.test(s)
+                    && !/\s$/.test(s);
+                return plainOk ? s : JSON.stringify(s);
+            }
+            function keyStr(k) {
+                return /^[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_\-\u4e00-\u9fff]*$/.test(k)
+                && !/^(true|false|null|yes|no|on|off)$/i.test(k)
+                    ? k : JSON.stringify(k);
+            }
+            function linesOf(v, indent) {
+                var pad = new Array(indent + 1).join('  ');
+                var out = [];
+                var i;
+                if (Array.isArray(v)) {
+                    if (v.length === 0) return [pad + '[]'];
+                    v.forEach(function (item) {
+                        if (isContainer(item)) {
+                            if (isEmpty(item)) {
+                                out.push(pad + '- ' + (Array.isArray(item) ? '[]' : '{}'));
+                            } else {
+                                var sub = linesOf(item, indent + 1);
+                                out.push(pad + '- ' + sub[0].slice(pad.length + 2));
+                                for (i = 1; i < sub.length; i++) out.push(sub[i]);
+                            }
+                        } else {
+                            out.push(pad + '- ' + scalar(item));
+                        }
+                    });
+                    return out;
+                }
+                if (isPlainObject(v)) {
+                    var keys = Object.keys(v);
+                    if (keys.length === 0) return [pad + '{}'];
+                    keys.forEach(function (k) {
+                        var val = v[k];
+                        if (isContainer(val)) {
+                            if (isEmpty(val)) {
+                                out.push(pad + keyStr(k) + ': ' + (Array.isArray(val) ? '[]' : '{}'));
+                            } else {
+                                out.push(pad + keyStr(k) + ':');
+                                var sub = linesOf(val, indent + 1);
+                                for (var j = 0; j < sub.length; j++) out.push(sub[j]);
+                            }
+                        } else {
+                            out.push(pad + keyStr(k) + ': ' + scalar(val));
+                        }
+                    });
+                    return out;
+                }
+                return [pad + scalar(v)];
+            }
+            return linesOf(value, 0).join('\n');
+        }
+
+        function convert(value, type) {
+            if (type === 'xml') return toXml(value);
+            if (type === 'csv') return toCsv(value);
+            if (type === 'yaml') return toYaml(value);
+            return '';
+        }
+
+        // ---------- 渲染 ----------
+        function statsOfInput(text) {
+            if (!text) return '';
+            return stats(text);
+        }
+
+        // 输入编辑器的行号与语法高亮层（透明文字 textarea 叠在高亮层上）
+        function syncInputScroll() {
+            inputHighlight.scrollTop = input.scrollTop;
+            inputHighlight.scrollLeft = 0;
+            gutter.scrollTop = input.scrollTop;
+        }
+
+        // 滚动输入区到指定行（0 基，居中显示）
+        function scrollInputToLine(lineIdx) {
+            if (lineIdx < 0 || folds.length) return;
+            var lh = parseFloat(getComputedStyle(input).lineHeight) || 20.8;
+            var target = Math.max(0, lineIdx * lh - (input.clientHeight / 2 - lh / 2));
+            input.scrollTop = target;
+            syncInputScroll();
+        }
+
+        // ---------- 输入栏代码折叠 ----------
+        var baseLines = null;   // 折叠时的原始逻辑行
+        var folds = [];         // 已折叠区间 [{ start, end }]，索引指向 baseLines
+
+        // 计算 { 起始行: 结束行 }（忽略字符串内的括号，只记录跨行块）
+        function computeFoldRanges(lines) {
+            var ranges = {};
+            var stack = [];
+            var inStr = false;
+            var esc = false;
+            for (var li = 0; li < lines.length; li++) {
+                var line = lines[li];
+                for (var ci = 0; ci < line.length; ci++) {
+                    var ch = line.charAt(ci);
+                    if (inStr) {
+                        if (esc) esc = false;
+                        else if (ch === '\\') esc = true;
+                        else if (ch === '"') inStr = false;
+                        continue;
+                    }
+                    if (ch === '"') { inStr = true; continue; }
+                    if (ch === '{' || ch === '[') {
+                        stack.push({ ch: ch, line: li });
+                    } else if (ch === '}' || ch === ']') {
+                        var open = ch === '}' ? '{' : '[';
+                        for (var si = stack.length - 1; si >= 0; si--) {
+                            if (stack[si].ch === open) {
+                                var rec = stack[si];
+                                stack.length = si;
+                                if (rec.line < li && (ranges[rec.line] === undefined || li > ranges[rec.line])) {
+                                    ranges[rec.line] = li;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            return ranges;
+        }
+
+        // 收起行文本：起始行 + " … }" + 闭合行括号后的尾巴（如逗号）
+        function buildCollapsedLine(lines, fold) {
+            var startLine = lines[fold.start].replace(/\s+$/, '');
+            var endLine = lines[fold.end];
+            var m = endLine.match(/^\s*([}\]])/);
+            if (!m) return startLine;
+            var suffix = endLine.slice(m[0].length).replace(/\s+$/, '');
+            return startLine + ' … ' + m[1] + suffix;
+        }
+
+        // 当前显示文档：未折叠时来自 input.value；折叠时由 baseLines 按 folds 生成
+        function buildDisplay() {
+            if (!folds.length) {
+                var lines = input.value.split('\n');
+                var map = [];
+                for (var i = 0; i < lines.length; i++) map.push(i);
+                return { lines: lines, map: map, origLines: lines, collapsedSet: {}, collapsedRange: {} };
+            }
+            var foldByStart = {};
+            folds.forEach(function (f) { foldByStart[f.start] = f; });
+            var disp = [];
+            var map2 = [];
+            var collapsedSet = {};
+            var collapsedRange = {};
+            for (var j = 0; j < baseLines.length; j++) {
+                var f = foldByStart[j];
+                if (f) {
+                    disp.push(buildCollapsedLine(baseLines, f));
+                    map2.push(j);
+                    collapsedSet[disp.length - 1] = true;
+                    collapsedRange[disp.length - 1] = f;
+                    j = f.end;
+                } else {
+                    disp.push(baseLines[j]);
+                    map2.push(j);
+                }
+            }
+            return { lines: disp, map: map2, origLines: baseLines, collapsedSet: collapsedSet, collapsedRange: collapsedRange };
+        }
+
+        // 供解析 / 统计使用：折叠时取被折叠前的完整原文
+        function getInputText() {
+            return (folds.length && baseLines) ? baseLines.join('\n') : input.value;
+        }
+
+        // 高亮层右侧补上与 textarea 滚动条等宽的留白，保证软换行位置一致
+        function syncEditorWidth(ta, hl) {
+            var sbw = ta.offsetWidth - ta.clientWidth;
+            hl.style.paddingRight = (10 + Math.max(0, sbw)) + 'px';
+        }
+
+        // 按高亮层实际折行高度生成行号栏 HTML（rows[i] = { cls, label, iconCls, iconAttr, iconHtml }）
+        function buildGutterHTML(hl, ta, rows, icons) {
+            var lh = parseFloat(getComputedStyle(ta).lineHeight) || 20.8;
+            var html = '';
+            var divs = hl.children;
+            for (var i = 0; i < divs.length; i++) {
+                var r = rows[i] || {};
+                var cls = r.cls ? ' ' + r.cls : '';
+                var wrapped = Math.max(1, Math.round(divs[i].getBoundingClientRect().height / lh));
+                var label = r.label !== undefined ? r.label : (i + 1);
+                html += '<div class="grow-row' + cls + '"><span class="ln">' + label + '</span>' +
+                    (icons ? '<span class="' + (r.iconCls || 'fold-ico') + '"' + (r.iconAttr || '') + '>' + (r.iconHtml || '') + '</span>' : '') +
+                    '</div>';
+                for (var k = 1; k < wrapped; k++) {
+                    html += '<div class="grow-row' + cls + '"><span class="ln"></span>' +
+                        (icons ? '<span class="fold-ico"></span>' : '') + '</div>';
+                }
+            }
+            return html;
+        }
+
+        // 用 rAF 合并高频刷新（输入、拖动、缩放）
+        var inputViewRaf = 0;
+        function scheduleInputView() {
+            if (inputViewRaf) return;
+            inputViewRaf = requestAnimationFrame(function () {
+                inputViewRaf = 0;
+                refreshInputView();
+            });
+        }
+
+        function refreshInputView() {
+            var doc = buildDisplay();
+            syncEditorWidth(input, inputHighlight);
+
+            var html = '';
+            for (var i = 0; i < doc.lines.length; i++) {
+                var ol = doc.map[i];
+                var cr = doc.collapsedRange[i];
+                var errHit = errorLine >= 0 && (ol === errorLine || (cr && errorLine >= cr.start && errorLine <= cr.end));
+                html += '<div class="hl-line' + (errHit ? ' hl-error' : '') + '">' + highlight(doc.lines[i]) + '</div>';
+            }
+            inputHighlight.innerHTML = html;
+
+            // 行号 + 折叠图标
+            var ranges = computeFoldRanges(doc.origLines);
+            var rows = [];
+            for (var j = 0; j < doc.lines.length; j++) {
+                var origLine = doc.map[j];
+                var isCollapsed = !!doc.collapsedSet[j];
+                var foldable = isCollapsed || ranges[origLine] !== undefined;
+                var iconCls = 'fold-ico' + (foldable ? ' fold-btn' : '') + (isCollapsed ? ' is-collapsed' : '');
+                var iconTitle = isCollapsed ? '展开' : '折叠';
+                rows.push({
+                    iconCls: iconCls,
+                    iconAttr: foldable
+                        ? ' data-line="' + j + '" title="' + iconTitle + '" tabindex="0" role="button" aria-label="' + iconTitle + '"'
+                        : '',
+                    iconHtml: foldable ? CHEVRON_SVG : ''
+                });
+            }
+            gutter.innerHTML = buildGutterHTML(inputHighlight, input, rows, true);
+
+            inputInfo.textContent = statsOfInput(getInputText());
+            syncInputScroll();
+        }
+
+        function applyFoldChange() {
+            if (!folds.length) {
+                // 全部展开：恢复完整原文
+                input.value = baseLines.join('\n');
+                baseLines = null;
+                refreshInputView();
+                return;
+            }
+            input.value = buildDisplay().lines.join('\n');
+            refreshInputView();
+        }
+
+        function toggleFold(displayIdx) {
+            var doc = buildDisplay();
+            if (doc.map[displayIdx] === undefined) return;
+            var origLine = doc.map[displayIdx];
+
+            if (doc.collapsedSet[displayIdx]) {
+                folds = folds.filter(function (f) { return f.start !== origLine; });
+                applyFoldChange();
+                return;
+            }
+
+            var ranges = computeFoldRanges(doc.origLines);
+            var end = ranges[origLine];
+            if (end === undefined || end <= origLine) return;
+
+            if (!folds.length) baseLines = doc.origLines.slice();
+            // 丢弃与新折叠区重叠的旧折叠
+            folds = folds.filter(function (f) { return f.end < origLine || f.start > end; });
+            folds.push({ start: origLine, end: end });
+            folds.sort(function (a, b) { return a.start - b.start; });
+            applyFoldChange();
+        }
+
+        // 折叠状态下发生编辑时：先全部展开并把光标映射回原文位置
+        function unfoldAllPreserveCaret() {
+            if (!folds.length) return;
+            var dispVal = input.value;
+            var doc = buildDisplay();
+            var origLines = doc.origLines;
+
+            function mapPos(pos) {
+                var parts = dispVal.slice(0, pos).split('\n');
+                var lineIdx = parts.length - 1;
+                var col = parts[lineIdx].length;
+                if (doc.map[lineIdx] === undefined) lineIdx = doc.map.length - 1;
+                var ol = doc.map[lineIdx];
+                var oc = Math.min(col, (origLines[ol] || '').length);
+                var off = 0;
+                for (var i = 0; i < ol; i++) off += origLines[i].length + 1;
+                return off + oc;
+            }
+
+            var s = mapPos(input.selectionStart);
+            var e = mapPos(input.selectionEnd);
+            folds = [];
+            baseLines = null;
+            input.value = origLines.join('\n');
+            input.setSelectionRange(s, e);
+            refreshInputView();
+        }
+
+        function clearOutput() {
+            treeRoot.innerHTML = '';
+            output.innerHTML = '';
+            outputInfo.textContent = '';
+            lastOutput = '';
+        }
+
+        function showTree(value) {
+            treeRoot.innerHTML = '';
+            treeRoot.appendChild(buildNode(value, null));
+            treeRoot.hidden = false;
+            output.hidden = true;
+            treeActions.hidden = false;
+            updateToggleLabel();
+            lastOutput = JSON.stringify(value, null, currentIndent());
+            outputInfo.textContent = describeRoot(value);
+        }
+
+        function showText(text, label) {
+            treeRoot.hidden = true;
+            output.hidden = false;
+            treeActions.hidden = true;
+            output.textContent = text;
+            lastOutput = text;
+            outputInfo.textContent = (label ? label + ' · ' : '') + stats(text);
+        }
+
+        function update() {
+            var raw = getInputText();
+
+            if (!raw.trim()) {
+                errorLine = -1;
+                refreshInputView();
+                clearOutput();
+                setError(null);
+                return;
+            }
+
+            var value;
+            try {
+                value = JSON.parse(raw);
+            } catch (err) {
+                errorLine = errorLineOf(err, raw);
+                refreshInputView();
+                clearOutput();
+                setError(describeError(err, raw));
+                return;
+            }
+
+            errorLine = -1;
+            refreshInputView();
+            setError(null);
+
+            if (convertType) {
+                showText(convert(value, convertType), convertType.toUpperCase());
+                return;
+            }
+
+            showTree(value);
+        }
+
+        function scheduleUpdate() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(update, 150);
+        }
+
+        // ---------- 输入栏按钮：格式化 / 压缩直接改写左侧内容 ----------
+        var convertBtns = { xml: btnXml, csv: btnCsv, yaml: btnYaml };
+
+        function setActiveConvert(type) {
+            for (var k in convertBtns) {
+                if (Object.prototype.hasOwnProperty.call(convertBtns, k)) {
+                    convertBtns[k].classList.toggle('active', k === type);
+                }
+            }
+        }
+
+        function transformInput(transform) {
+            var raw = getInputText();
+            if (!raw.trim()) {
+                showNotice('请先输入 JSON', 'warn');
+                return;
+            }
+            var value;
+            try {
+                value = JSON.parse(raw);
+            } catch (err) {
+                errorLine = errorLineOf(err, raw);
+                refreshInputView();
+                setError(describeError(err, raw));
+                scrollInputToLine(errorLine);
+                return;
+            }
+            folds = [];
+            baseLines = null;
+            errorLine = -1;
+            input.value = transform(value);
+            input.scrollTop = 0;
+            input.scrollLeft = 0;
+            convertType = null;
+            setActiveConvert(null);
+            update();
+            scheduleDraft();
+        }
+
+        btnFormat.addEventListener('click', function () {
+            transformInput(function (value) {
+                return JSON.stringify(value, null, currentIndent());
+            });
+        });
+
+        btnCompact.addEventListener('click', function () {
+            transformInput(function (value) {
+                return JSON.stringify(value);
+            });
+        });
+
+        indentSel.addEventListener('change', function () {
+            update();
+        });
+
+        btnValidate.addEventListener('click', function () {
+            var raw = getInputText();
+            if (!raw.trim()) {
+                showNotice('请先输入 JSON', 'warn');
+                return;
+            }
+            try {
+                JSON.parse(raw);
+                errorLine = -1;
+                refreshInputView();
+                setError(null);
+                showNotice('JSON 数据合法 ✓', 'ok');
+            } catch (err) {
+                noticeBox.hidden = true;
+                errorLine = errorLineOf(err, raw);
+                refreshInputView();
+                setError(describeError(err, raw));
+                scrollInputToLine(errorLine);
+            }
+        });
+
+        function applyConvert(type) {
+            var raw = getInputText();
+            if (!raw.trim()) {
+                showNotice('请先输入 JSON', 'warn');
+                return;
+            }
+            var value;
+            try {
+                value = JSON.parse(raw);
+            } catch (err) {
+                errorLine = errorLineOf(err, raw);
+                refreshInputView();
+                setError(describeError(err, raw));
+                return;
+            }
+            setError(null);
+            // 再次点击同一个转换按钮：退出转换，回到树形视图
+            if (convertType === type) {
+                convertType = null;
+                setActiveConvert(null);
+                update();
+                return;
+            }
+            convertType = type;
+            setActiveConvert(type);
+            output.scrollTop = 0;
+            output.scrollLeft = 0;
+            showText(convert(value, type), type.toUpperCase());
+        }
+
+        btnXml.addEventListener('click', function () { applyConvert('xml'); });
+        btnCsv.addEventListener('click', function () { applyConvert('csv'); });
+        btnYaml.addEventListener('click', function () { applyConvert('yaml'); });
+
+        function copyText(text, done) {
+            if (!text) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, fallbackCopy);
+            } else {
+                fallbackCopy();
+            }
+            function fallbackCopy() {
+                var ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try { document.execCommand('copy'); done(); } catch (e) { /* 忽略 */ }
+                ta.remove();
+            }
+        }
+
+        btnCopy.addEventListener('click', function () {
+            if (!lastOutput) return;
+            copyText(lastOutput, function () {
+                var old = btnCopy.textContent;
+                btnCopy.textContent = '已复制';
+                setTimeout(function () { btnCopy.textContent = old; }, 1200);
+            });
+        });
+
+        btnClear.addEventListener('click', function () {
+            var oldText = getInputText();
+            var oldConvert = convertType;
+            if (!oldText && !oldConvert) return;
+            folds = [];
+            baseLines = null;
+            errorLine = -1;
+            input.value = '';
+            input.scrollTop = 0;
+            input.scrollLeft = 0;
+            convertType = null;
+            setActiveConvert(null);
+            update();
+            input.focus();
+            scheduleDraft();
+            showToast('已清空输入', function () {
+                folds = [];
+                baseLines = null;
+                input.value = oldText;
+                convertType = oldConvert;
+                setActiveConvert(oldConvert);
+                update();
+                scheduleDraft();
+            });
+        });
+
+        input.addEventListener('input', function () {
+            if (folds.length) {
+                // 兜底：出现未拦截的编辑时，把当前文本当作新的完整内容
+                folds = [];
+                baseLines = null;
+            }
+            if (convertType) {
+                // 手动编辑输入后退出转换视图
+                convertType = null;
+                setActiveConvert(null);
+            }
+            scheduleInputView();
+            scheduleUpdate();
+            scheduleDraft();
+        });
+
+        // 折叠状态下发生修改型操作：先展开全部并保留光标，再交给浏览器默认行为
+        input.addEventListener('keydown', function (e) {
+            if (!folds.length) return;
+            var k = e.key;
+            var mod = e.ctrlKey || e.metaKey;
+            var modifying;
+            if (mod) modifying = k.length === 1 && /^[vxzy]$/i.test(k);
+            else modifying = k.length === 1 || k === 'Enter' || k === 'Backspace' || k === 'Delete' || k === 'Tab';
+            if (modifying) unfoldAllPreserveCaret();
+        });
+        input.addEventListener('paste', unfoldAllPreserveCaret);
+        input.addEventListener('cut', unfoldAllPreserveCaret);
+        input.addEventListener('compositionstart', unfoldAllPreserveCaret);
+
+        // 行号后的折叠 / 展开图标点击与键盘操作
+        gutter.addEventListener('click', function (e) {
+            var btn = e.target.closest ? e.target.closest('.fold-btn') : null;
+            if (!btn) return;
+            var idx = parseInt(btn.getAttribute('data-line'), 10);
+            if (!isNaN(idx)) toggleFold(idx);
+        });
+        gutter.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var btn = e.target.closest ? e.target.closest('.fold-btn') : null;
+            if (!btn) return;
+            e.preventDefault();
+            var idx = parseInt(btn.getAttribute('data-line'), 10);
+            if (!isNaN(idx)) toggleFold(idx);
+        });
+
+        input.addEventListener('scroll', syncInputScroll);
+        window.addEventListener('resize', function () {
+            if (!cmpView.hidden) scheduleCompareView();
+            else if (!b64View.hidden) scheduleB64View();
+            else scheduleInputView();
+        });
+
+        // ---------- 树形展开 / 折叠（合并为一个切换按钮） ----------
+        function updateToggleLabel() {
+            var hasCollapsed = !!treeRoot.querySelector('.tnode.collapsed');
+            btnToggleTree.textContent = hasCollapsed ? '展开' : '折叠';
+            btnToggleTree.title = hasCollapsed ? '展开全部节点' : '折叠全部节点';
+            var branches = treeRoot.querySelectorAll('.tline.branch');
+            for (var i = 0; i < branches.length; i++) {
+                branches[i].setAttribute('aria-expanded', !branches[i].parentElement.classList.contains('collapsed'));
+            }
+        }
+
+        btnToggleTree.addEventListener('click', function () {
+            var nodes = treeRoot.querySelectorAll('.tnode');
+            var expand = !!treeRoot.querySelector('.tnode.collapsed');
+            for (var i = 0; i < nodes.length; i++) {
+                nodes[i].classList.toggle('collapsed', !expand);
+            }
+            updateToggleLabel();
+        });
+
+        // ---------- 分栏拖动（默认左右平分，拖中间分隔条调整） ----------
+        var dragging = false;
+        var DEFAULT_RATIO = 0.5;
+
+        function setRatio(ratio) {
+            ratio = Math.max(0.2, Math.min(0.8, ratio));
+            split.style.setProperty('--ratio', String(ratio));
+        }
+
+        divider.addEventListener('pointerdown', function (e) {
+            if (e.target.closest('button')) return;
+            dragging = true;
+            divider.setPointerCapture(e.pointerId);
+            document.body.classList.add('dragging');
+            e.preventDefault();
+        });
+
+        divider.addEventListener('pointermove', function (e) {
+            if (!dragging) return;
+            var rect = split.getBoundingClientRect();
+            var style = getComputedStyle(split);
+            var padLeft = parseFloat(style.paddingLeft);
+            var padRight = parseFloat(style.paddingRight);
+            var midW = divider.getBoundingClientRect().width;
+            var avail = rect.width - padLeft - padRight - midW;
+            if (avail <= 0) return;
+            setRatio((e.clientX - rect.left - padLeft) / avail);
+            scheduleInputView();
+        });
+
+        function endDrag(e) {
+            if (!dragging) return;
+            dragging = false;
+            try { divider.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+            document.body.classList.remove('dragging');
+            scheduleInputView();
+        }
+
+        divider.addEventListener('pointerup', endDrag);
+        divider.addEventListener('pointercancel', endDrag);
+
+        divider.addEventListener('dblclick', function (e) {
+            if (e.target.closest('button')) return;
+            setRatio(DEFAULT_RATIO);
+        });
+
+        // ---------- 文本对比 ----------
+        var cmpTimer = null;
+        var cmpHunks = [];
+        var cmpCursor = -1;
+        var cmpScrollLock = false;
+
+        // 折叠未改动：连续未改动行达到 CMP_FOLD_MIN 时折叠中间部分，各保留 CMP_FOLD_CONTEXT 行上下文
+        var CMP_FOLD_CONTEXT = 2;
+        var CMP_FOLD_MIN = 6;
+        var cmpFoldOn = false;
+        var cmpFolded = false;
+        var cmpFoldState = null;
+        var cmpSrcDoc = null;
+        var cmpDstDoc = null;
+        var cmpIgnoreSpace = false;
+        var cmpIgnoreCase = false;
+        var cmpLastRes = null;
+        var cmpLastSrcDoc = null;
+        var cmpLastDstDoc = null;
+        var cmpViewRaf = 0;
+
+        function splitCompareLines(text) {
+            return text === '' ? [] : text.split('\n');
+        }
+
+        // ---- Myers 行级 diff（O((N+M)·D)，带 D 上限保护） ----
+        function myersOps(a, b, maxD) {
+            var n = a.length;
+            var m = b.length;
+            var ops = [];
+            var i, x, y, k, d;
+            if (n === 0) {
+                for (y = 0; y < m; y++) ops.push({ t: 'add' });
+                return ops;
+            }
+            if (m === 0) {
+                for (x = 0; x < n; x++) ops.push({ t: 'del' });
+                return ops;
+            }
+            var limit = Math.min(n + m, maxD);
+            var off = limit + 1;
+            var v = new Int32Array(2 * limit + 3);
+            var trace = [];
+            var found = -1;
+            for (d = 0; d <= limit; d++) {
+                for (k = -d; k <= d; k += 2) {
+                    if (k === -d || (k !== d && v[off + k - 1] < v[off + k + 1])) x = v[off + k + 1];
+                    else x = v[off + k - 1] + 1;
+                    y = x - k;
+                    while (x < n && y < m && a[x] === b[y]) { x++; y++; }
+                    v[off + k] = x;
+                    if (x >= n && y >= m) { found = d; break; }
+                }
+                trace.push(v.slice(off - d - 1, off + d + 2));
+                if (found >= 0) break;
+            }
+            if (found < 0) {
+                // 差异步数超过上限：退化为整段删除 + 整段新增
+                for (x = 0; x < n; x++) ops.push({ t: 'del' });
+                for (y = 0; y < m; y++) ops.push({ t: 'add' });
+                return ops;
+            }
+            // 回溯路径
+            var rev = [];
+            x = n;
+            y = m;
+            for (d = found; d > 0; d--) {
+                var snap = trace[d - 1];
+                var dd = d - 1;
+                k = x - y;
+                var valMinus = (k - 1 >= -dd && k - 1 <= dd) ? snap[k - 1 + d] : -1;
+                var valPlus = (k + 1 >= -dd && k + 1 <= dd) ? snap[k + 1 + d] : -1;
+                var prevK = (k === -d || (k !== d && valMinus < valPlus)) ? k + 1 : k - 1;
+                var prevX = snap[prevK + d];
+                var prevY = prevX - prevK;
+                while (x > prevX && y > prevY) { x--; y--; rev.push({ t: 'eq' }); }
+                if (x === prevX) { y--; rev.push({ t: 'add' }); }
+                else { x--; rev.push({ t: 'del' }); }
+            }
+            while (x > 0 && y > 0) { x--; y--; rev.push({ t: 'eq' }); }
+            rev.reverse();
+            return rev;
+        }
+
+        function diffLineOps(a, b) {
+            var n = a.length;
+            var m = b.length;
+            if (n === 0 && m === 0) return [];
+            // 裁剪公共前后缀，常见的小改动场景只需处理很短的中段
+            var minLen = Math.min(n, m);
+            var prefix = 0;
+            while (prefix < minLen && a[prefix] === b[prefix]) prefix++;
+            var suffix = 0;
+            while (suffix < minLen - prefix && a[n - 1 - suffix] === b[m - 1 - suffix]) suffix++;
+            var ops = [];
+            var i;
+            for (i = 0; i < prefix; i++) ops.push({ t: 'eq' });
+            var mid = myersOps(a.slice(prefix, n - suffix), b.slice(prefix, m - suffix), 2000);
+            for (i = 0; i < mid.length; i++) ops.push(mid[i]);
+            for (i = 0; i < suffix; i++) ops.push({ t: 'eq' });
+            return ops;
+        }
+
+        // 行内差异：去掉共同前后缀后，对中间段做字符级 Myers，精准标出多段小改动
+        function inlineDiffHTML(a, b, isLeft) {
+            var minLen = Math.min(a.length, b.length);
+            var p = 0;
+            while (p < minLen && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+            var s = 0;
+            while (s < minLen - p && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
+            var pre = escapeHtml(a.slice(0, p));
+            var post = escapeHtml((isLeft ? a : b).slice((isLeft ? a : b).length - s));
+            var midA = a.slice(p, a.length - s).split('');
+            var midB = b.slice(p, b.length - s).split('');
+            var ops = myersOps(midA, midB, 2000);
+            var cls = isLeft ? 'cmp-inline-del' : 'cmp-inline-add';
+            var out = pre;
+            var buf = '';
+            var aIdx = 0;
+            var bIdx = 0;
+            for (var i = 0; i < ops.length; i++) {
+                var t = ops[i].t;
+                if (t === 'eq') {
+                    buf += isLeft ? midA[aIdx] : midB[bIdx];
+                    aIdx++;
+                    bIdx++;
+                } else if (t === 'del') {
+                    if (isLeft) {
+                        if (buf) { out += escapeHtml(buf); buf = ''; }
+                        out += '<span class="' + cls + '">' + escapeHtml(midA[aIdx]) + '</span>';
+                    }
+                    aIdx++;
+                } else {
+                    if (!isLeft) {
+                        if (buf) { out += escapeHtml(buf); buf = ''; }
+                        out += '<span class="' + cls + '">' + escapeHtml(midB[bIdx]) + '</span>';
+                    }
+                    bIdx++;
+                }
+            }
+            if (buf) out += escapeHtml(buf);
+            out += post;
+            return out;
+        }
+
+        function cmpNormalize(line) {
+            var s = line;
+            if (cmpIgnoreSpace) s = s.replace(/\s+/g, ' ').trim();
+            if (cmpIgnoreCase) s = s.toLowerCase();
+            return s;
+        }
+
+        function computeCompare(a, b) {
+            var aKeys = a;
+            var bKeys = b;
+            if (cmpIgnoreSpace || cmpIgnoreCase) {
+                aKeys = a.map(cmpNormalize);
+                bKeys = b.map(cmpNormalize);
+            }
+            var ops = diffLineOps(aKeys, bKeys);
+            var leftCls = [];
+            var rightCls = [];
+            var leftInline = {};
+            var rightInline = {};
+            var i;
+            for (i = 0; i < a.length; i++) leftCls.push('');
+            for (i = 0; i < b.length; i++) rightCls.push('');
+
+            var hunks = [];
+            var addCount = 0;
+            var delCount = 0;
+            var k = 0;
+            var aPtr = 0;
+            var bPtr = 0;
+            while (k < ops.length) {
+                if (ops[k].t === 'eq') { aPtr++; bPtr++; k++; continue; }
+                var aStart = aPtr;
+                var bStart = bPtr;
+                var dels = [];
+                var adds = [];
+                while (k < ops.length && ops[k].t !== 'eq') {
+                    if (ops[k].t === 'del') { leftCls[aPtr] = 'del'; dels.push(aPtr); aPtr++; }
+                    else { rightCls[bPtr] = 'add'; adds.push(bPtr); bPtr++; }
+                    k++;
+                }
+                addCount += adds.length;
+                delCount += dels.length;
+                var pairs = Math.min(dels.length, adds.length);
+                for (i = 0; i < pairs; i++) {
+                    leftInline[dels[i]] = inlineDiffHTML(a[dels[i]], b[adds[i]], true);
+                    rightInline[adds[i]] = inlineDiffHTML(a[dels[i]], b[adds[i]], false);
+                }
+                hunks.push({ a: aStart, b: bStart, aEnd: aPtr, bEnd: bPtr });
+            }
+            return {
+                leftCls: leftCls, rightCls: rightCls,
+                leftInline: leftInline, rightInline: rightInline,
+                hunks: hunks, add: addCount, del: delCount
+            };
+        }
+
+        // ---- 折叠未改动：把连续未改动行替换成一行提示 ----
+        function plainDisplayDoc(lines) {
+            var map = [];
+            var labels = [];
+            for (var i = 0; i < lines.length; i++) {
+                map.push(i);
+                labels.push(i + 1);
+            }
+            return { lines: lines, map: map, labels: labels, markerSet: {}, baseCount: lines.length };
+        }
+
+        function buildFoldedSide(baseLines, cls) {
+            var lines = [];
+            var map = [];
+            var labels = [];
+            var markerSet = {};
+            var i = 0;
+            while (i < baseLines.length) {
+                if (cls[i] !== '') {
+                    lines.push(baseLines[i]);
+                    map.push(i);
+                    labels.push(i + 1);
+                    i++;
+                    continue;
+                }
+                var start = i;
+                while (i < baseLines.length && cls[i] === '') i++;
+                var len = i - start;
+                var t;
+                if (len >= CMP_FOLD_MIN) {
+                    var hiddenStart = start + CMP_FOLD_CONTEXT;
+                    var hiddenEnd = i - CMP_FOLD_CONTEXT - 1;
+                    for (t = start; t < hiddenStart; t++) {
+                        lines.push(baseLines[t]);
+                        map.push(t);
+                        labels.push(t + 1);
+                    }
+                    var hiddenCount = hiddenEnd - hiddenStart + 1;
+                    var idx = lines.length;
+                    lines.push('⋯ 已折叠 ' + hiddenCount + ' 行未改动（第 ' + (hiddenStart + 1) + '–' + (hiddenEnd + 1) + ' 行） ⋯');
+                    map.push(hiddenStart);
+                    labels.push('⋯');
+                    markerSet[idx] = { from: hiddenStart, to: hiddenEnd };
+                    for (t = hiddenEnd + 1; t < i; t++) {
+                        lines.push(baseLines[t]);
+                        map.push(t);
+                        labels.push(t + 1);
+                    }
+                } else {
+                    for (t = start; t < i; t++) {
+                        lines.push(baseLines[t]);
+                        map.push(t);
+                        labels.push(t + 1);
+                    }
+                }
+            }
+            return { lines: lines, map: map, labels: labels, markerSet: markerSet, baseCount: baseLines.length };
+        }
+
+        // 原文本行号 → 显示行索引（隐藏行落在折叠提示行上）
+        function findDisplayLine(doc, origLine) {
+            var best = 0;
+            for (var i = 0; i < doc.map.length; i++) {
+                if (doc.map[i] <= origLine) best = i;
+                else break;
+            }
+            return best;
+        }
+
+        function syncCmpScroll(ta, hl, gut) {
+            hl.scrollTop = ta.scrollTop;
+            hl.scrollLeft = 0;
+            gut.scrollTop = ta.scrollTop;
+        }
+
+        // 左右滚动联动：按滚动进度比例同步到另一侧
+        function handleCompareScroll(ta, hl, gut, other, otherHl, otherGut) {
+            syncCmpScroll(ta, hl, gut);
+            if (cmpScrollLock) return;
+            cmpScrollLock = true;
+            var fromMax = ta.scrollHeight - ta.clientHeight;
+            var toMax = other.scrollHeight - other.clientHeight;
+            var ratio = fromMax > 0 ? ta.scrollTop / fromMax : 0;
+            other.scrollTop = Math.round(ratio * Math.max(0, toMax));
+            otherHl.scrollTop = other.scrollTop;
+            otherGut.scrollTop = other.scrollTop;
+            requestAnimationFrame(function () { cmpScrollLock = false; });
+        }
+
+        function renderCompareSide(ta, hl, gut, doc, cls, inlineMap, cur, isLeft) {
+            syncEditorWidth(ta, hl);
+
+            var html = '';
+            var rows = [];
+            var i;
+            for (i = 0; i < doc.lines.length; i++) {
+                var orig = doc.map[i];
+                var isMarker = !!doc.markerSet[i];
+                var c = isMarker ? '' : cls[orig];
+                var content;
+                if (isMarker) content = escapeHtml(doc.lines[i]);
+                else content = inlineMap[orig] !== undefined ? inlineMap[orig] : escapeHtml(doc.lines[i]);
+                var curHit = false;
+                if (cur && !isMarker) {
+                    curHit = isLeft ? (orig >= cur.a && orig < cur.aEnd) : (orig >= cur.b && orig < cur.bEnd);
+                }
+                var lineCls = (isMarker ? ' is-fold' : (c ? ' is-' + c : '')) + (curHit ? ' is-current' : '');
+                html += '<div class="hl-line cmp-line' + lineCls + '">' + content + '</div>';
+                rows.push({
+                    cls: (isMarker ? 'is-fold' : (c ? 'is-' + c : '')) + (curHit ? ' is-current' : ''),
+                    label: doc.labels ? doc.labels[i] : (i + 1)
+                });
+            }
+            hl.innerHTML = html;
+            gut.innerHTML = buildGutterHTML(hl, ta, rows, false);
+            syncCmpScroll(ta, hl, gut);
+        }
+
+        function runCompare() {
+            if (cmpView.hidden) return;
+            var aLines, bLines;
+            if (cmpFolded && cmpFoldState) {
+                // 折叠展示期间以折叠前的原文为准
+                aLines = cmpFoldState.baseSrc;
+                bLines = cmpFoldState.baseDst;
+            } else {
+                aLines = splitCompareLines(srcText.value);
+                bLines = splitCompareLines(dstText.value);
+            }
+            var res = computeCompare(aLines, bLines);
+            cmpHunks = res.hunks;
+            if (cmpCursor >= cmpHunks.length) cmpCursor = cmpHunks.length - 1;
+
+            var srcDoc, dstDoc;
+            if (cmpFoldOn) {
+                srcDoc = buildFoldedSide(aLines, res.leftCls);
+                dstDoc = buildFoldedSide(bLines, res.rightCls);
+                var sTop = srcText.scrollTop;
+                var dTop = dstText.scrollTop;
+                var srcDisp = srcDoc.lines.join('\n');
+                var dstDisp = dstDoc.lines.join('\n');
+                if (srcText.value !== srcDisp) {
+                    srcText.value = srcDisp;
+                    srcText.scrollTop = sTop;
+                }
+                if (dstText.value !== dstDisp) {
+                    dstText.value = dstDisp;
+                    dstText.scrollTop = dTop;
+                }
+                cmpFolded = true;
+                cmpFoldState = { baseSrc: aLines, baseDst: bLines, srcDoc: srcDoc, dstDoc: dstDoc };
+            } else {
+                cmpFolded = false;
+                cmpFoldState = null;
+                srcDoc = plainDisplayDoc(aLines);
+                dstDoc = plainDisplayDoc(bLines);
+            }
+            cmpSrcDoc = srcDoc;
+            cmpDstDoc = dstDoc;
+            cmpLastRes = res;
+            cmpLastSrcDoc = srcDoc;
+            cmpLastDstDoc = dstDoc;
+
+            srcInfo.textContent = aLines.length ? aLines.length + ' 行' : '';
+            dstInfo.textContent = bLines.length ? bLines.length + ' 行' : '';
+            renderCompareNow();
+        }
+
+        function updateCmpSummary(res, aLen, bLen) {
+            if (aLen === 0 && bLen === 0) {
+                cmpSummary.textContent = '在两侧分别粘贴文本即可开始对比。';
+            } else if (res.add === 0 && res.del === 0) {
+                cmpSummary.textContent = '两段文本完全一致。';
+            } else {
+                var s = res.add + ' 处新增 · ' + res.del + ' 处删除';
+                if (cmpCursor >= 0 && res.hunks.length) s += '（' + (cmpCursor + 1) + '/' + res.hunks.length + '）';
+                cmpSummary.textContent = s;
+            }
+        }
+
+        function renderCompareNow() {
+            var res = cmpLastRes;
+            if (!res) return;
+            var cur = (cmpCursor >= 0 && res.hunks[cmpCursor]) ? res.hunks[cmpCursor] : null;
+            renderCompareSide(srcText, srcHighlight, srcGutter, cmpLastSrcDoc, res.leftCls, res.leftInline, cur, true);
+            renderCompareSide(dstText, dstHighlight, dstGutter, cmpLastDstDoc, res.rightCls, res.rightInline, cur, false);
+            updateCmpSummary(res, cmpLastSrcDoc.baseCount, cmpLastDstDoc.baseCount);
+        }
+
+        function scheduleCompare() {
+            clearTimeout(cmpTimer);
+            cmpTimer = setTimeout(runCompare, 150);
+        }
+
+        function scheduleCompareView() {
+            if (cmpViewRaf) return;
+            cmpViewRaf = requestAnimationFrame(function () {
+                cmpViewRaf = 0;
+                runCompare();
+            });
+        }
+
+        // 退出折叠展示：恢复完整原文
+        function restoreCompareText() {
+            if (!cmpFolded || !cmpFoldState) return;
+            srcText.value = cmpFoldState.baseSrc.join('\n');
+            dstText.value = cmpFoldState.baseDst.join('\n');
+            cmpFolded = false;
+            cmpFoldState = null;
+        }
+
+        // 折叠展示期间发生编辑：先恢复完整原文并把光标映射回去，同时关闭折叠
+        function unfoldCompareForEdit(ta) {
+            if (!cmpFolded || !cmpFoldState) return;
+            var isSrc = ta === srcText;
+            var doc = isSrc ? cmpFoldState.srcDoc : cmpFoldState.dstDoc;
+            var base = isSrc ? cmpFoldState.baseSrc : cmpFoldState.baseDst;
+            var dispVal = ta.value;
+            var selStart = ta.selectionStart;
+            var selEnd = ta.selectionEnd;
+
+            function mapPos(pos) {
+                var parts = dispVal.slice(0, pos).split('\n');
+                var lineIdx = parts.length - 1;
+                if (lineIdx >= doc.map.length) lineIdx = doc.map.length - 1;
+                var col = doc.markerSet[lineIdx] ? 0 : parts[lineIdx].length;
+                var ol = doc.map[lineIdx];
+                var oc = Math.min(col, (base[ol] || '').length);
+                var off = 0;
+                for (var i = 0; i < ol; i++) off += base[i].length + 1;
+                return off + oc;
+            }
+
+            var s = mapPos(selStart);
+            var e = mapPos(selEnd);
+            srcText.value = cmpFoldState.baseSrc.join('\n');
+            dstText.value = cmpFoldState.baseDst.join('\n');
+            ta.setSelectionRange(s, e);
+            cmpFolded = false;
+            cmpFoldState = null;
+            cmpFoldOn = false;
+            cmpFold.classList.remove('active');
+        }
+
+        function scrollCompareSide(ta, hl, gut, lineIdx) {
+            var lh = parseFloat(getComputedStyle(ta).lineHeight) || 20.8;
+            var target = Math.max(0, lineIdx * lh - (ta.clientHeight / 2 - lh / 2));
+            ta.scrollTop = target;
+            syncCmpScroll(ta, hl, gut);
+        }
+
+        function jumpCompare(dir) {
+            if (!cmpHunks.length) return;
+            cmpCursor = (cmpCursor + dir + cmpHunks.length) % cmpHunks.length;
+            renderCompareNow();
+            var h = cmpHunks[cmpCursor];
+            var aLine = Math.min(h.a, Math.max(0, cmpSrcDoc.baseCount - 1));
+            var bLine = Math.min(h.b, Math.max(0, cmpDstDoc.baseCount - 1));
+            scrollCompareSide(srcText, srcHighlight, srcGutter, findDisplayLine(cmpSrcDoc, aLine));
+            scrollCompareSide(dstText, dstHighlight, dstGutter, findDisplayLine(cmpDstDoc, bLine));
+        }
+
+        function handleCmpInput(e) {
+            if (cmpFolded) {
+                // 兜底：出现未拦截的编辑时，把当前显示文本当作新内容
+                cmpFolded = false;
+                cmpFoldState = null;
+                cmpFoldOn = false;
+                cmpFold.classList.remove('active');
+            }
+            cmpCursor = -1;
+            scheduleCompare();
+            scheduleDraft();
+        }
+
+        function handleCmpKeydown(e) {
+            if (!cmpFolded) return;
+            var k = e.key;
+            var mod = e.ctrlKey || e.metaKey;
+            var modifying;
+            if (mod) modifying = k.length === 1 && /^[vxzy]$/i.test(k);
+            else modifying = k.length === 1 || k === 'Enter' || k === 'Backspace' || k === 'Delete' || k === 'Tab';
+            if (modifying) unfoldCompareForEdit(e.target);
+        }
+
+        srcText.addEventListener('input', handleCmpInput);
+        dstText.addEventListener('input', handleCmpInput);
+        srcText.addEventListener('keydown', handleCmpKeydown);
+        dstText.addEventListener('keydown', handleCmpKeydown);
+        srcText.addEventListener('scroll', function () {
+            handleCompareScroll(srcText, srcHighlight, srcGutter, dstText, dstHighlight, dstGutter);
+        });
+        dstText.addEventListener('scroll', function () {
+            handleCompareScroll(dstText, dstHighlight, dstGutter, srcText, srcHighlight, srcGutter);
+        });
+        ['paste', 'cut', 'compositionstart'].forEach(function (ev) {
+            srcText.addEventListener(ev, function () { unfoldCompareForEdit(srcText); });
+            dstText.addEventListener(ev, function () { unfoldCompareForEdit(dstText); });
+        });
+
+        cmpPrev.addEventListener('click', function () { jumpCompare(-1); });
+        cmpNext.addEventListener('click', function () { jumpCompare(1); });
+
+        cmpFold.addEventListener('click', function () {
+            cmpFoldOn = !cmpFoldOn;
+            cmpFold.classList.toggle('active', cmpFoldOn);
+            if (!cmpFoldOn) restoreCompareText();
+            cmpCursor = -1;
+            runCompare();
+        });
+
+        cmpSwap.addEventListener('click', function () {
+            var sVal = (cmpFolded && cmpFoldState) ? cmpFoldState.baseSrc.join('\n') : srcText.value;
+            var dVal = (cmpFolded && cmpFoldState) ? cmpFoldState.baseDst.join('\n') : dstText.value;
+            cmpFolded = false;
+            cmpFoldState = null;
+            srcText.value = dVal;
+            dstText.value = sVal;
+            cmpCursor = -1;
+            runCompare();
+            scheduleDraft();
+            showToast('已互换两侧文本', function () {
+                cmpFolded = false;
+                cmpFoldState = null;
+                srcText.value = sVal;
+                dstText.value = dVal;
+                cmpCursor = -1;
+                runCompare();
+                scheduleDraft();
+            });
+        });
+
+        cmpClear.addEventListener('click', function () {
+            var sVal = (cmpFolded && cmpFoldState) ? cmpFoldState.baseSrc.join('\n') : srcText.value;
+            var dVal = (cmpFolded && cmpFoldState) ? cmpFoldState.baseDst.join('\n') : dstText.value;
+            if (!sVal && !dVal) {
+                srcText.focus();
+                return;
+            }
+            cmpFolded = false;
+            cmpFoldState = null;
+            srcText.value = '';
+            dstText.value = '';
+            cmpCursor = -1;
+            runCompare();
+            srcText.focus();
+            scheduleDraft();
+            showToast('已清空两侧文本', function () {
+                cmpFolded = false;
+                cmpFoldState = null;
+                srcText.value = sVal;
+                dstText.value = dVal;
+                cmpCursor = -1;
+                runCompare();
+                scheduleDraft();
+            });
+        });
+
+        btnIgnoreSpace.addEventListener('click', function () {
+            cmpIgnoreSpace = !cmpIgnoreSpace;
+            btnIgnoreSpace.classList.toggle('active', cmpIgnoreSpace);
+            cmpCursor = -1;
+            runCompare();
+        });
+
+        btnIgnoreCase.addEventListener('click', function () {
+            cmpIgnoreCase = !cmpIgnoreCase;
+            btnIgnoreCase.classList.toggle('active', cmpIgnoreCase);
+            cmpCursor = -1;
+            runCompare();
+        });
+
+        // ---------- 轻提示（支持撤销） ----------
+        var toastTimer = null;
+        var toastUndoCb = null;
+
+        function showToast(msg, undoFn) {
+            clearTimeout(toastTimer);
+            toastMsg.textContent = msg;
+            toastUndoCb = undoFn || null;
+            toastUndo.hidden = !undoFn;
+            toast.hidden = false;
+            toastTimer = setTimeout(function () {
+                toast.hidden = true;
+                toastUndoCb = null;
+            }, undoFn ? 5000 : 2500);
+        }
+
+        toastUndo.addEventListener('click', function () {
+            toast.hidden = true;
+            clearTimeout(toastTimer);
+            var cb = toastUndoCb;
+            toastUndoCb = null;
+            if (cb) cb();
+        });
+
+        // ---------- 草稿保存 / 恢复 ----------
+        var DRAFT_KEYS = { json: 'jsonfmt-draft-json', src: 'jsonfmt-draft-src', dst: 'jsonfmt-draft-dst', b64l: 'jsonfmt-draft-b64l', b64r: 'jsonfmt-draft-b64r' };
+        var draftTimer = null;
+
+        function saveDraft() {
+            try {
+                localStorage.setItem(DRAFT_KEYS.json, getInputText());
+                var s = (cmpFolded && cmpFoldState) ? cmpFoldState.baseSrc.join('\n') : srcText.value;
+                var d = (cmpFolded && cmpFoldState) ? cmpFoldState.baseDst.join('\n') : dstText.value;
+                localStorage.setItem(DRAFT_KEYS.src, s);
+                localStorage.setItem(DRAFT_KEYS.dst, d);
+                localStorage.setItem(DRAFT_KEYS.b64l, b64Left.value);
+                localStorage.setItem(DRAFT_KEYS.b64r, b64Right.value);
+            } catch (e) { /* 忽略 */ }
+        }
+
+        function scheduleDraft() {
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(saveDraft, 600);
+        }
+
+        function restoreDrafts() {
+            try {
+                var j = localStorage.getItem(DRAFT_KEYS.json);
+                if (j) input.value = j;
+                var s = localStorage.getItem(DRAFT_KEYS.src);
+                var d = localStorage.getItem(DRAFT_KEYS.dst);
+                if (s) srcText.value = s;
+                if (d) dstText.value = d;
+                var bl = localStorage.getItem(DRAFT_KEYS.b64l);
+                var br = localStorage.getItem(DRAFT_KEYS.b64r);
+                if (bl) b64Left.value = bl;
+                if (br) b64Right.value = br;
+            } catch (e) { /* 忽略 */ }
+        }
+
+        // ---------- 快捷键：Ctrl+Enter 格式化 / 跳转下一处差异 ----------
+        document.addEventListener('keydown', function (e) {
+            if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
+            e.preventDefault();
+            if (!cmpView.hidden) jumpCompare(1);
+            else if (!b64View.hidden) b64EncodeNow();
+            else btnFormat.click();
+        });
+
+        // ---------- 拖拽导入文本文件 ----------
+        var dragDepth = 0;
+
+        document.addEventListener('dragenter', function (e) {
+            e.preventDefault();
+            dragDepth++;
+            dropMask.hidden = false;
+        });
+        document.addEventListener('dragover', function (e) {
+            e.preventDefault();
+        });
+        document.addEventListener('dragleave', function (e) {
+            e.preventDefault();
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (!dragDepth) dropMask.hidden = true;
+        });
+        document.addEventListener('drop', function (e) {
+            e.preventDefault();
+            dragDepth = 0;
+            dropMask.hidden = true;
+            var files = e.dataTransfer && e.dataTransfer.files;
+            if (!files || !files.length) return;
+            var file = files[0];
+            var target = document.elementFromPoint(e.clientX, e.clientY);
+            var reader = new FileReader();
+            reader.onload = function () {
+                var text = String(reader.result || '');
+                if (!b64View.hidden) {
+                    var paneB = target && target.closest ? target.closest('#b64View .cmp-panes > .pane') : null;
+                    var panesB = document.querySelectorAll('#b64View .cmp-panes > .pane');
+                    var toLeftB = paneB ? paneB === panesB[0] : true;
+                    if (toLeftB) b64Left.value = text;
+                    else b64Right.value = text;
+                    setB64Error(null);
+                    renderB64All();
+                    scheduleDraft();
+                } else if (!cmpView.hidden) {
+                    restoreCompareText();
+                    cmpFolded = false;
+                    cmpFoldState = null;
+                    var pane = target && target.closest ? target.closest('.cmp-panes > .pane') : null;
+                    var panes = document.querySelectorAll('.cmp-panes > .pane');
+                    var toLeft;
+                    if (pane) toLeft = pane === panes[0];
+                    else toLeft = srcText.value === '' || dstText.value !== '';
+                    if (toLeft) srcText.value = text;
+                    else dstText.value = text;
+                    cmpCursor = -1;
+                    runCompare();
+                    scheduleDraft();
+                } else {
+                    folds = [];
+                    baseLines = null;
+                    input.value = text;
+                    input.scrollTop = 0;
+                    convertType = null;
+                    setActiveConvert(null);
+                    update();
+                    scheduleDraft();
+                }
+                showToast('已导入：' + file.name);
+            };
+            reader.readAsText(file);
+        });
+
+        // ---------- BASE64 编码 / 解码 ----------
+        var b64ViewRaf = 0;
+
+        function utf8ToBase64(str) {
+            var bytes = new TextEncoder().encode(str);
+            var bin = '';
+            var CHUNK = 0x8000;
+            for (var i = 0; i < bytes.length; i += CHUNK) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+            }
+            return btoa(bin);
+        }
+
+        function base64ToUtf8(b64) {
+            var s = String(b64).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+            if (!s) return '';
+            while (s.length % 4) s += '=';
+            var bin = atob(s);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return new TextDecoder('utf-8').decode(bytes);
+        }
+
+        function setB64Error(msg) {
+            if (!msg) {
+                b64Error.hidden = true;
+                b64Error.textContent = '';
+                return;
+            }
+            b64Error.hidden = false;
+            b64Error.textContent = msg;
+        }
+
+        function renderB64Side(ta, hl, gut, infoEl) {
+            if (b64View.hidden) return;
+            syncEditorWidth(ta, hl);
+            var text = ta.value;
+            var lines = text === '' ? [] : text.split('\n');
+            var html = '';
+            for (var i = 0; i < lines.length; i++) {
+                html += '<div class="hl-line">' + escapeHtml(lines[i]) + '</div>';
+            }
+            hl.innerHTML = html;
+            var rows = [];
+            for (var j = 0; j < lines.length; j++) rows.push({});
+            gut.innerHTML = buildGutterHTML(hl, ta, rows, false);
+            infoEl.textContent = text ? stats(text) : '';
+            syncCmpScroll(ta, hl, gut);
+        }
+
+        function renderB64All() {
+            renderB64Side(b64Left, b64LeftHighlight, b64LeftGutter, b64LeftInfo);
+            renderB64Side(b64Right, b64RightHighlight, b64RightGutter, b64RightInfo);
+        }
+
+        function scheduleB64View() {
+            if (b64ViewRaf) return;
+            b64ViewRaf = requestAnimationFrame(function () {
+                b64ViewRaf = 0;
+                renderB64All();
+            });
+        }
+
+        function b64EncodeNow() {
+            try {
+                b64Right.value = utf8ToBase64(b64Left.value);
+                setB64Error(null);
+                renderB64All();
+                scheduleDraft();
+            } catch (err) {
+                setB64Error('编码失败：' + (err && err.message ? err.message : err));
+            }
+        }
+
+        function b64DecodeNow() {
+            if (!b64Left.value.trim()) {
+                b64Right.value = '';
+                setB64Error(null);
+                renderB64All();
+                scheduleDraft();
+                return;
+            }
+            try {
+                b64Right.value = base64ToUtf8(b64Left.value);
+                setB64Error(null);
+                renderB64All();
+                scheduleDraft();
+            } catch (err) {
+                setB64Error('解码失败：不是合法的 Base64 内容');
+            }
+        }
+
+        b64Encode.addEventListener('click', b64EncodeNow);
+        b64Decode.addEventListener('click', b64DecodeNow);
+
+        b64Swap.addEventListener('click', function () {
+            var t = b64Left.value;
+            b64Left.value = b64Right.value;
+            b64Right.value = t;
+            setB64Error(null);
+            renderB64All();
+            scheduleDraft();
+        });
+
+        b64Clear.addEventListener('click', function () {
+            var l = b64Left.value;
+            var r = b64Right.value;
+            if (!l && !r) {
+                b64Left.focus();
+                return;
+            }
+            b64Left.value = '';
+            b64Right.value = '';
+            setB64Error(null);
+            renderB64All();
+            b64Left.focus();
+            scheduleDraft();
+            showToast('已清空', function () {
+                b64Left.value = l;
+                b64Right.value = r;
+                setB64Error(null);
+                renderB64All();
+                scheduleDraft();
+            });
+        });
+
+        b64Copy.addEventListener('click', function () {
+            copyText(b64Right.value, function () { showToast('已复制结果'); });
+        });
+
+        b64Left.addEventListener('input', function () {
+            setB64Error(null);
+            renderB64Side(b64Left, b64LeftHighlight, b64LeftGutter, b64LeftInfo);
+            scheduleDraft();
+        });
+        b64Right.addEventListener('input', function () {
+            renderB64Side(b64Right, b64RightHighlight, b64RightGutter, b64RightInfo);
+            scheduleDraft();
+        });
+        b64Left.addEventListener('scroll', function () {
+            syncCmpScroll(b64Left, b64LeftHighlight, b64LeftGutter);
+        });
+        b64Right.addEventListener('scroll', function () {
+            syncCmpScroll(b64Right, b64RightHighlight, b64RightGutter);
+        });
+
+        // ---------- 顶栏工具切换 ----------
+        function switchTool(tool) {
+            var isJson = tool === 'json';
+            var isCmp = tool === 'compare';
+            var isB64 = tool === 'b64';
+            split.hidden = !isJson;
+            cmpView.hidden = !isCmp;
+            b64View.hidden = !isB64;
+            navJson.classList.toggle('active', isJson);
+            navCompare.classList.toggle('active', isCmp);
+            navB64.classList.toggle('active', isB64);
+            if (isCmp) {
+                runCompare();
+            } else if (isB64) {
+                renderB64All();
+            } else {
+                refreshInputView();
+            }
+        }
+
+        navJson.addEventListener('click', function () { switchTool('json'); });
+        navCompare.addEventListener('click', function () { switchTool('compare'); });
+        navB64.addEventListener('click', function () { switchTool('b64'); });
+
+        // ---------- 明 / 暗主题切换 ----------
+        function applyTheme(theme) {
+            if (theme === 'dark') {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            } else {
+                document.documentElement.removeAttribute('data-theme');
+            }
+            if (theme === 'dark') {
+                iconSun.removeAttribute('hidden');
+                iconMoon.setAttribute('hidden', '');
+            } else {
+                iconSun.setAttribute('hidden', '');
+                iconMoon.removeAttribute('hidden');
+            }
+            btnTheme.title = theme === 'dark' ? '切换为明色背景' : '切换为暗色背景';
+        }
+
+        btnTheme.addEventListener('click', function () {
+            var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            applyTheme(next);
+            try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 忽略 */ }
+        });
+
+        // ---------- 全屏切换 ----------
+        function updateFullscreenUI() {
+            var fs = !!document.fullscreenElement;
+            if (fs) {
+                iconMaximize.setAttribute('hidden', '');
+                iconMinimize.removeAttribute('hidden');
+            } else {
+                iconMinimize.setAttribute('hidden', '');
+                iconMaximize.removeAttribute('hidden');
+            }
+            btnFullscreen.title = fs ? '退出全屏' : '全屏';
+            btnFullscreen.setAttribute('aria-label', fs ? '退出全屏' : '全屏');
+        }
+
+        btnFullscreen.addEventListener('click', function () {
+            if (document.fullscreenElement) {
+                if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+            } else if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(function () {});
+            }
+        });
+
+        document.addEventListener('fullscreenchange', updateFullscreenUI);
+        updateFullscreenUI();
+
+        (function initTheme() {
+            var saved = null;
+            try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* 忽略 */ }
+            applyTheme(saved === 'dark' ? 'dark' : 'light');
+        })();
+
+        // ---------- 初始化 ----------
+        restoreDrafts();
+        update();
+    })();
+</script>
+</body>
+</html>
