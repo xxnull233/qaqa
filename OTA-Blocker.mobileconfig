@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>DNSSettings</key>
+			<dict>
+				<key>AllowFailover</key>
+				<false/>
+				<key>DNSProtocol</key>
+				<string>HTTPS</string>
+				<key>ServerURL</key>
+				<string>https://dns.nextdns.io/fe7f8b</string>
+				<key>SupplementalMatchDomains</key>
+				<array>
+					<string>gdmf.apple.com</string>
+                    <string>mesu.apple.com</string>
+                    <string>swscan.apple.com</string>
+                    <string>swcdn.apple.com</string>
+                    <string>swdist.apple.com</string>
+                    <string>updates.cdn-apple.com</string>
+                    <string>oscdn.apple.com</string>
+                    <string>appldnld.apple.com</string>
+				</array>
+				<key>SupplementalMatchDomainsNoSearch</key>
+				<true/>
+			</dict>
+			<key>OnDemandRules</key>
+			<array>
+				<dict>
+					<key>Action</key>
+					<string>Connect</string>
+					<key>InterfaceTypeMatch</key>
+                    <string>Any</string>
+				</dict>
+			</array>
+			<key>PayloadDescription</key>
+			<string>Routes only Apple software-update domains to NextDNS over DNS-over-HTTPS, where they are blocked instantly, so the update check fails immediately instead of spinning. No restart. All other DNS stays normal.</string>
+			<key>PayloadDisplayName</key>
+			<string>OTA Blocker DNS</string>
+			<key>PayloadIdentifier</key>
+			<string>com.qaqa.ota-blocker.dns</string>
+			<key>PayloadType</key>
+			<string>com.apple.dnsSettings.managed</string>
+			<key>PayloadUUID</key>
+			<string>195B5FB7-094A-4F00-A1B4-271D3B5BFA84</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>Blocks iOS over-the-air software update checks with NextDNS instant blocking (v6, no restart needed). Apple update domains are blocked immediately, so Software Update errors out fast. It will NOT say iOS is up to date - only the Apple-signed tvOS profile can do that. Remove the profile to restore updates.</string>
+	<key>PayloadDisplayName</key>
+	<string>OTA Blocker DNS</string>
+	<key>PayloadIdentifier</key>
+	<string>com.qaqa.ota-blocker</string>
+	<key>PayloadOrganization</key>
+	<string>QAQA</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+			<string>445B727D-F2FA-4A4B-AD7A-500FE862C5BE</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+</dict>
+</plist>
